@@ -148,6 +148,7 @@ def main():
     setup.add_argument("--jobs", required=True, type=int)
     setup.add_argument("--kubeconfig", type=Path)
     setup.add_argument("--image")
+    setup.add_argument("--brief", type=Path)
     for sub in ("dev-status", "dev-cancel"):
         cmd.add_parser(sub)
     for sub in ("gpu-status", "gpu-cancel"):
@@ -237,10 +238,16 @@ def main():
         lab = Lab(a.home)
         c = getattr(a, "campaign", None)
         n = a.cmd
+        from campaigns import REGISTRY
+
         if n == "setup":
             from .profiles import setup
 
-            if a.environment == "dev-cpu":
+            if a.environment in REGISTRY:
+                if a.image or a.kubeconfig:
+                    raise ValueError("registered profile owns its execution policy")
+                out = REGISTRY[a.environment].setup(lab, a.jobs, a.brief)
+            elif a.environment == "dev-cpu":
                 from .dev_cpu import setup as dev_setup
 
                 if a.image or a.kubeconfig:
@@ -291,7 +298,9 @@ def main():
         elif n == "job":
             from .profiles import job
 
-            if a.environment == "dev-cpu":
+            if a.environment in REGISTRY:
+                out = REGISTRY[a.environment].job(lab, a.prompt, a.evaluator)
+            elif a.environment == "dev-cpu":
                 from .dev_cpu import job as dev_job
 
                 out = dev_job(lab, a.prompt, a.evaluator)
