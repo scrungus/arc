@@ -133,7 +133,7 @@ def execute(image):
         }
 
 
-def setup(lab, jobs, art):
+def setup(lab, jobs, art, failed_evidence=None):
     if jobs != 1 or art is None:
         raise ValueError("requires one attempt and private prepared assets")
     if not lab.db.execute("SELECT 1 FROM jev_pilot WHERE state='completed'").fetchone():
@@ -141,8 +141,12 @@ def setup(lab, jobs, art):
     lab.db.execute(
         "CREATE TABLE IF NOT EXISTS jev_gpu(id INTEGER PRIMARY KEY CHECK(id=1), contract TEXT, state TEXT, evidence TEXT)"
     )
-    previous = lab.db.execute("SELECT contract,state FROM jev_gpu").fetchone()
-    if previous and previous[1] != "approved":
+    previous = lab.db.execute("SELECT contract,state,evidence FROM jev_gpu").fetchone()
+    if failed_evidence and (
+        not previous or previous[1] != "failed" or failed_evidence != previous[2]
+    ):
+        raise ValueError("retry requires the exact failed evidence digest")
+    if previous and previous[1] != "approved" and not failed_evidence:
         raise ValueError("GPU slot already provisioned")
     art = art.resolve()
     build(art, art / "backend")
@@ -157,13 +161,14 @@ def setup(lab, jobs, art):
         "cpu_evidence": lab.db.execute("SELECT evidence FROM jev_pilot").fetchone()[0],
     }
     if previous:
-        frozen["supersedes_unused"] = previous[0]
+        frozen["prior_manifest"] = previous[0]
+        frozen["prior_failure"] = failed_evidence
     pin = lab.blob(json.dumps(frozen, sort_keys=True).encode())
     with lab.tx():
         if previous:
             if not lab.db.execute(
-                "UPDATE jev_gpu SET contract=? WHERE contract=? AND state='approved'",
-                (pin, previous[0]),
+                "UPDATE jev_gpu SET contract=?,state='approved',evidence=NULL WHERE contract=? AND state=? AND evidence IS ?",
+                (pin, previous[0], previous[1], previous[2]),
             ).rowcount:
                 raise ValueError("approval already consumed")
         else:
@@ -219,3 +224,7 @@ def job(lab, prompt, evaluator):
         "wall_seconds": result["wall_seconds"],
         "max_abs_error": result["max_abs_error"],
     }
+
+
+def retry(lab, jobs, art, failed_evidence):
+    return setup(lab, jobs, art, failed_evidence)

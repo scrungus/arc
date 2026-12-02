@@ -37,6 +37,7 @@ def build(art, checkout):
             ctx / "tinygrad",
             ignore=shutil.ignore_patterns("__pycache__"),
         )
+        shutil.copy(checkout / "LICENSE", ctx / "tinygrad/LICENSE")
         for f in ["Containerfile", "bench.py"]:
             shutil.copy(ROOT / f, ctx / f)
         shutil.copy(art / "model.onnx", ctx / "model.onnx")
