@@ -72,6 +72,16 @@ def parse_events(lines):
         or not 0 < len(answer["rationale"]) <= 512
     ):
         raise ValueError("invalid proposal")
+    if usage is not None:
+        if not isinstance(usage, dict):
+            raise ValueError("invalid usage record")
+        usage = {
+            k: v
+            for k, v in usage.items()
+            if k in ("input_tokens", "cached_input_tokens", "output_tokens")
+            and type(v) == int
+            and v >= 0
+        }
     return {"proposal": answer, "provider_usage": usage}
 
 

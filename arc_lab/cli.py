@@ -2,8 +2,6 @@ import argparse
 import html
 import json
 import os
-import platform
-import shutil
 import time
 import zipfile
 import secrets
@@ -14,6 +12,7 @@ from pathlib import Path
 
 from .core import Lab, METHODS, pack
 from .summary import markdown
+from .doctor import inspect
 
 
 def export(lab, c, path):
@@ -160,6 +159,7 @@ def main():
         "start",
         "scheduler",
         "prioritize",
+        "plan",
         "status",
         "report",
         "pause",
@@ -183,6 +183,12 @@ def main():
         if name == "configure":
             p.add_argument("--trials", type=int, required=True)
             p.add_argument(
+                "--planner-model",
+                help="explicit allowance for one advisory subscription session",
+            )
+            p.add_argument("--effort", choices=["low", "medium", "high"], default="low")
+            p.add_argument("--session-seconds", type=int, default=30)
+            p.add_argument(
                 "--image",
                 help="pinned locally cached Python image for isolated evaluation",
             )
@@ -190,6 +196,8 @@ def main():
             p.add_argument("--target", choices=["local", "mock"], default="local")
         if name in ("check", "submit", "prioritize"):
             p.add_argument("method", choices=METHODS)
+        if name == "plan":
+            p.add_argument("--local-codex", action="store_true", required=True)
         if name == "approve":
             p.add_argument("digest")
         if name == "steer":
@@ -210,21 +218,24 @@ def main():
         if n == "init":
             out = {"home": str(lab.home), "schema": 2}
         elif n == "doctor":
-            out = {
-                "os": platform.system(),
-                "arch": platform.machine(),
-                "executables": {
-                    x: shutil.which(x)
-                    for x in ("git", "codex", "podman", "docker", "nvidia-smi")
-                },
-                "external_network": "not probed",
-                "gpu_runtime": "not probed",
-                "live_workers": "disabled",
-            }
+            out = inspect()
         elif n == "import":
             out = lab.create(a.brief.read_bytes(), a.task)
         elif n == "configure":
-            out = lab.configure(c, a.task, a.trials, a.target, a.image)
+            settings = (
+                {
+                    "model": a.planner_model,
+                    "effort": a.effort,
+                    "seconds": a.session_seconds,
+                }
+                if a.planner_model
+                else None
+            )
+            out = lab.configure(c, a.task, a.trials, a.target, a.image, settings)
+        elif n == "plan":
+            from .local_codex import run_local
+
+            out = run_local(lab, c)
         elif n == "prioritize":
             lab.prioritize(c, a.method)
             out = "priority recorded"

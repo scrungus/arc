@@ -27,7 +27,7 @@ def markdown(r):
     lines += [
         "",
         f"Charged trials: {r['usage']['trial_units_charged']}/{r['manifest']['max_trials']}. "
-        "Codex sessions: 0. GPU seconds: 0.",
+        f"Charged Codex sessions: {r['usage']['codex_sessions']}. GPU seconds: 0.",
         "",
         "The fixture counts include preprocessing. Elapsed time is diagnostic and sensitive to host load.",
         "Replay the exported measurements with `python3 -I replay.py` in the extracted bundle.",

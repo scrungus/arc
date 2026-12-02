@@ -24,6 +24,10 @@ METHODS = {
 }
 
 
+class CapacityBusy(ValueError):
+    """An existing reservation holds the target slot."""
+
+
 def pack(x):
     return json.dumps(x, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
@@ -173,7 +177,13 @@ class Lab:
             self.event(c, "import", {"brief": m["brief_sha256"]})
         return c
 
-    def configure(self, c, task, trials, target, image=None):
+    def configure(self, c, task, trials, target, image=None, planner=None):
+        if planner is not None:
+            from .sessions import command
+
+            command(planner["model"], planner["effort"], "answer.schema.json")
+            if not 1 <= planner["seconds"] <= 60:
+                raise ValueError("planner timeout must be 1–60 seconds")
         if image is not None:
             validate_image(image)
         if (
@@ -196,6 +206,8 @@ class Lab:
                 target=target,
                 unresolved=[],
                 container_image=image,
+                planner=planner,
+                sessions=int(planner is not None),
                 holdout="three controller-selected confirmation seeds, used once on development gate success",
             )
             self.db.execute(
@@ -285,7 +297,7 @@ class Lab:
             "SELECT 1 FROM jobs WHERE state IN ('queued','evaluating','blocked') AND (target=? OR c=?)",
             (target, c),
         ).fetchone():
-            raise ValueError("capacity reserved")
+            raise CapacityBusy("capacity reserved")
         return {
             "trial_units": 1,
             "per_process_timeout_seconds": m["timeout_seconds"],
@@ -517,6 +529,8 @@ class Lab:
         ).fetchall():
             try:
                 self.run(c, once=True)
+            except CapacityBusy:
+                continue
             except (ValueError, OSError, subprocess.SubprocessError) as exc:
                 with self.tx():
                     if self.campaign(c)["state"] == "running":
@@ -547,7 +561,7 @@ class Lab:
                 "reserved": sum(j["state"] in ("queued", "evaluating") for j in jobs),
                 "trial_units_charged": len(jobs),
                 "available": m["max_trials"] - len(jobs),
-                "codex_sessions": 0,
+                "codex_sessions": sum(e["kind"] == "planner_reserved" for e in events),
                 "provider_balance": None,
             },
             "evidence": {
