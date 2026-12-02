@@ -11,14 +11,17 @@ if Device.DEFAULT != "CUDA":
 root = Path("/opt/arc")
 data = json.loads((root / "inputs.json").read_text())
 started = time.perf_counter()
-model = OnnxRunner(root / "model.onnx")
+model = OnnxRunner(Tensor((root / "model.onnx").read_bytes(), device="PYTHON"))
 load_s = time.perf_counter() - started
 runs = []
 for batch in (1, 4, 8):
+    model.variable_dims.clear()
     for rep in range(3):
         start = time.perf_counter()
         values = []
+        latency = []
         for offset in range(0, 8, batch):
+            begin = time.perf_counter()
             group = data[offset : offset + batch]
             fields = {
                 k: Tensor([r[k] for r in group], device="CUDA", dtype=dtypes.int64)
@@ -28,12 +31,15 @@ for batch in (1, 4, 8):
             if logits.device != "CUDA":
                 raise RuntimeError("unexpected output device")
             values.extend(logits.flatten().tolist())
+            if batch == 1:
+                latency.append(time.perf_counter() - begin)
         runs.append(
             {
                 "batch": batch,
                 "rep": rep,
                 "seconds": time.perf_counter() - start,
                 "logits": values,
+                "singleton_seconds": latency,
             }
         )
 print(

@@ -111,12 +111,15 @@ def build(art, checkout):
                 "--cpus=1",
                 "--pids-limit=24",
                 "--timeout=20",
+                "--env=CUDA=0",
+                "--env=PYTHON=1",
                 "--entrypoint=/usr/local/bin/python",
                 iid.read_text().strip(),
                 "-I",
                 "-c",
                 "from pathlib import Path; import sys,json; r=Path('/opt/arc'); "
-                "sys.path.insert(0,str(r)); from tinygrad.nn.onnx import OnnxRunner; "
+                "sys.path.insert(0,str(r)); from tinygrad import Tensor; from tinygrad.nn.onnx import OnnxRunner; "
+                "m=OnnxRunner(Tensor((r/'model.onnx').read_bytes(),device='PYTHON')); assert m.graph_outputs==('logits',); "
                 "compile((r/'bench.py').read_bytes(),'bench.py','exec'); "
                 "assert (r/'model.onnx').open('rb').read(1) and len(json.loads((r/'inputs.json').read_bytes()))==8",
             ],
