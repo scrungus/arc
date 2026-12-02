@@ -55,7 +55,7 @@ def setup(lab, jobs, art):
     return {"manifest": pin, "evaluator": VERSION}
 
 
-def execute(art, *, winnow=False, laya=False, replay=False, scenario=None):
+def execute(art, *, winnow=False, laya=False, replay=False, scenario=None, scan=None):
     control = Path(os.environ["XDG_RUNTIME_DIR"])
     if control.stat().st_uid != os.getuid() or control.stat().st_mode & 0o077:
         raise ValueError("private runtime required")
@@ -153,6 +153,19 @@ def execute(art, *, winnow=False, laya=False, replay=False, scenario=None):
         if winnow or laya:
             args.append("replay" if replay else "laya" if laya else "winnow")
         inputs = [{k: c[k] for k in ("state", "relation")} for c in cases()]
+        if scan is not None:
+            if (
+                not winnow
+                or replay
+                or len(scan) != 144
+                or any(
+                    c.get("relation") != "is supported by"
+                    or not 0 < len(c["state"].encode()) <= 32768
+                    for c in scan
+                )
+            ):
+                raise ValueError("invalid fixed scan")
+            inputs = scan
         if scenario is not None:
             if not replay or scenario not in ("rare3", "rare5", "rare8"):
                 raise ValueError("unregistered trace")

@@ -78,7 +78,7 @@ def plan(packet):
     )
 
 
-def lexical(root):
+def dataset(root):
     import duckdb
 
     for name, pin in FILES.items():
@@ -98,6 +98,11 @@ def lexical(root):
         for row in csv.DictReader(f, delimiter="\t"):
             if float(row["score"]) > 0:
                 gold[int(row["query-id"])].add(int(row["corpus-id"]))
+    con.close()
+    return docs, queries, gold
+
+
+def bm25_index(docs):
     tok = lambda text: re.findall(r"[a-z0-9]+", text.lower())
     tokens = [(i, Counter(tok(t))) for i, t in docs]
     df = Counter()
@@ -107,9 +112,9 @@ def lexical(root):
         total += c.total()
     n = len(docs)
     avg = total / n
-    records = []
-    for q in sorted(gold)[:32]:
-        terms = set(tok(queries[q]))
+
+    def ranked(query):
+        terms = set(tok(query))
 
         def rank(item):
             i, c = item
@@ -126,7 +131,18 @@ def lexical(root):
                 i,
             )
 
-        ranking = [i for i, _ in sorted(tokens, key=rank)[:100]]
+        return [i for i, _ in sorted(tokens, key=rank)[:100]]
+
+    return ranked
+
+
+def lexical(root):
+    docs, queries, gold = dataset(root)
+    n = len(docs)
+    ranked = bm25_index(docs)
+    records = []
+    for q in sorted(gold)[:32]:
+        ranking = ranked(queries[q])
         records.append(
             {
                 str(k): len(gold[q].intersection(ranking[:k])) / len(gold[q])
@@ -142,7 +158,94 @@ def lexical(root):
     )
 
 
+def scan_design(docs, queries, gold):
+    # Label-enriched development pools. Selection never uses either scoring function.
+    by_id = dict(docs)
+
+    def order(label, values):
+        return sorted(
+            values, key=lambda i: (digest(f"scifact-subset-v1/{label}/{i}".encode()), i)
+        )
+
+    pools = []
+    for q in order("query", gold)[:6]:
+        positive = order(f"{q}/positive", gold[q])[0]
+        ids = sorted([positive, *order(f"{q}/distractor", by_id.keys() - gold[q])[:23]])
+        if len(ids) != 24:
+            raise ValueError("incomplete candidate pool")
+        lexical_rank = bm25_index([(i, by_id[i]) for i in ids])(queries[q])
+        pools.append(
+            dict(
+                q=q,
+                ids=ids,
+                bm25=lexical_rank,
+                known=sorted(gold[q]),
+                cases=[
+                    {
+                        "state": f"LEFT: {queries[q]}\nRIGHT: {by_id[i]}",
+                        "relation": "is supported by",
+                    }
+                    for i in ids
+                ],
+            )
+        )
+    if len(pools) != 6:
+        raise ValueError("incomplete query sample")
+    return pools
+
+
+def scan_metrics(pools, rows):
+    if len(rows) != 144:
+        raise ValueError("incomplete scan")
+    records = []
+    for j, pool in enumerate(pools):
+        group = rows[j * 24 : (j + 1) * 24]
+        if any(
+            r["model"] != winnow.MODEL
+            or r["state_truncated"] is not False
+            or r.get("routing")
+            or r["usage"]["input_tokens"] <= 0
+            for r in group
+        ):
+            raise ValueError("wrong model or incomplete input")
+        scores = [r["answers"]["r"]["probabilities"]["yes"] for r in group]
+        if not all(math.isfinite(v) and 0 <= v <= 1 for v in scores):
+            raise ValueError("invalid score")
+        oracle = sorted(zip(pool["ids"], scores), key=lambda x: (-x[1], x[0]))
+        top = {i for i, _ in oracle[:3]}
+        known = set(pool["known"])
+        for k in (3, 6, 12, 24):
+            candidates = set(pool["bm25"][:k])
+            records.append(
+                dict(
+                    q=pool["q"],
+                    k=k,
+                    coverage=len(candidates & top) / 3,
+                    recall_all=len(candidates & known) / len(known),
+                    recall_pool=len(candidates & known)
+                    / len(known.intersection(pool["ids"])),
+                )
+            )
+    return {
+        str(k): {
+            metric: sum(r[metric] for r in records if r["k"] == k) / 6
+            for metric in ("coverage", "recall_all", "recall_pool")
+        }
+        for k in (3, 6, 12, 24)
+    }
+
+
 def dispatch(key, base):
+    if key == "scan":
+        pools = scan_design(*dataset(base / "artifacts"))
+        cfg = winnow.contract(base / "winnow-art")
+        raw = profile.execute(
+            base / "winnow-art",
+            winnow=True,
+            scan=[c for pool in pools for c in pool["cases"]],
+        )
+        summary = scan_metrics(pools, raw["rows"])
+        return dict(cfg=cfg, pools=pools, raw=raw), summary
     if key == "bm25":
         return lexical(base / "artifacts")
     if key == "composition":
@@ -166,8 +269,24 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("base", type=Path)
     parser.add_argument("state", type=Path)
+    parser.add_argument("--continuation", type=Path)
+    parser.add_argument("--dry-scan", action="store_true")
     args = parser.parse_args()
     base = args.base.resolve()
+    if args.dry_scan:
+        pools = scan_design(*dataset(base / "artifacts"))
+        cases = [c for p in pools for c in p["cases"]]
+        print(
+            json.dumps(
+                dict(
+                    queries=len(pools),
+                    cases=len(cases),
+                    design_sha256=digest(encode(pools)),
+                    max_input_bytes=max(len(c["state"].encode()) for c in cases),
+                )
+            )
+        )
+        return
     os.umask(0o077)
     args.state.mkdir(mode=0o700, exist_ok=True)
     with (args.state / "lock").open("a") as lock:
@@ -180,10 +299,32 @@ def main():
             status="Already provisioned: fixed Winnow E4B Q8_0, Ollaya v0.18.0 and checked adapters. Do not rebuild evaluator/environment or reselect model. CPU exact cache passed false/reopen/version/error checks. Directional dev: Decima 12/36, Laya 19/36, Winnow 35/36 and 11/12 full triples. Cross-encoder CPU/GPU parity on eight development pairs only. Fixed-cache single run on 96 two-candidate queries: direct p50/p95 79.981/82.648ms vs cached .076/42.792ms, 162/192 hits. Unique control direct 79.903/82.632ms vs cache 80.168/82.386ms, zero hits. No retrieval or holdout quality established. H1-H6 remain open at general workload level.",
             bounds="Sealed holdout, two planner calls, two serial experiments max, 240s worker deadline per GPU job, 1200s total; no purchases, exploration tools, new models or environment setup.",
         )
+        menu = dict(MENU)
+        if args.continuation:
+            prior = sqlite3.connect(
+                args.continuation.resolve().as_uri() + "?mode=ro", uri=True
+            )
+            blob, pin = prior.execute(
+                "SELECT payload,sha FROM loop_events WHERE kind='finished'"
+            ).fetchone()
+            if (
+                digest(blob) != pin
+                or pin
+                != "367fe6dc52294185fc5e35893dc02d0178375eff3125847a39ed0369fd28b0f7"
+            ):
+                raise ValueError("unverified predecessor")
+            report = json.loads(blob)
+            commission["prior_report"] = report
+            commission["prior_report_sha256"] = pin
+            for experiment in report["results"]:
+                menu.pop(experiment["choice"])
+            menu["scan"] = (
+                "H2: exhaustive fixed Winnow score on 6 hash-sampled SciFact training queries and 24 fixed documents each (1 known positive plus 23 hash-sampled non-qrel documents). BM25 uses the same pool. Measure scorer-relative top-3 coverage and known-qrel recall at depths 3/6/12/24. 144 singleton calls, 240s deadline, no fallback/truncation; development only."
+            )
         with sqlite3.connect(args.state / "loop.db") as db:
             print(
                 json.dumps(
-                    run(db, commission, MENU, plan, lambda key: dispatch(key, base)),
+                    run(db, commission, menu, plan, lambda key: dispatch(key, base)),
                     indent=2,
                 )
             )
