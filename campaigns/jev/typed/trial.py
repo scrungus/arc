@@ -1,7 +1,7 @@
 """Fixed local HTTP experiment, run only in the private network namespace."""
 
 import concurrent.futures
-import http.client
+from http.client import HTTPConnection
 import json
 import math
 import os
@@ -31,7 +31,7 @@ TOL = 0.0001
 
 
 def http(path, payload=None):
-    c = http.client.HTTPConnection("127.0.0.1", 11435, timeout=35)
+    c = HTTPConnection("127.0.0.1", 11435, timeout=35)
     try:
         c.request(
             "POST" if payload is not None else "GET",
