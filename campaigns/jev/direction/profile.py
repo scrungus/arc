@@ -14,6 +14,7 @@ from arc_lab.offline_gpu import NODES
 
 ENVIRONMENT = "jev-gpu"
 VERSION = "direction@1"
+LAYA_MANIFEST = "c305a9276531a47000bf93559d2c94f1ed6cbb67055c9151084682dad7655e9d"
 WINNOW_MANIFEST = "dd4bf88aa50bebb02e7a26fbebed14682befd037e3e89789ee22b9793f82d226"
 PACK = "b0aae9ee60769d93990e42e2d06baf29d3fa13a2301604ed717240901c47302a"
 HERE = Path(__file__).resolve().parent
@@ -54,7 +55,7 @@ def setup(lab, jobs, art):
     return {"manifest": pin, "evaluator": VERSION}
 
 
-def execute(art, *, winnow=False):
+def execute(art, *, winnow=False, laya=False):
     control = Path(os.environ["XDG_RUNTIME_DIR"])
     if control.stat().st_uid != os.getuid() or control.stat().st_mode & 0o077:
         raise ValueError("private runtime required")
@@ -131,17 +132,17 @@ def execute(art, *, winnow=False):
             "--chdir",
             "/tmp",
             "/usr/bin/prlimit",
-            "--cpu=240" if winnow else "--cpu=100",
+            "--cpu=240" if winnow or laya else "--cpu=100",
             "--fsize=1048576",
             "--",
             "/usr/bin/python3",
             "-I",
             "/worker.py",
         ]
-        if winnow:
-            args.append("winnow")
+        if winnow or laya:
+            args.append("laya" if laya else "winnow")
         inputs = [{k: c[k] for k in ("state", "relation")} for c in cases()]
-        if winnow:
+        if winnow or laya:
             samples = []
             deadline = time.monotonic() + 240
             with subprocess.Popen(
@@ -198,7 +199,8 @@ def execute(art, *, winnow=False):
         ps = raw["ps"]
         if (
             len(ps) != 1
-            or ps[0]["digest"] != (WINNOW_MANIFEST if winnow else MANIFEST)
+            or ps[0]["digest"]
+            != (LAYA_MANIFEST if laya else WINNOW_MANIFEST if winnow else MANIFEST)
             or ps[0]["device"] != "cuda:0"
             or ps[0]["size_vram"] <= 0
         ):

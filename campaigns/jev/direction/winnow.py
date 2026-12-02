@@ -13,13 +13,22 @@ MODEL = "winnow:e4b"
 WEIGHTS = "840e3f50e5a9c218727f44e121d1b37cc9e2c3b318c8eb422ba6ef2e27b618a2"
 
 
-def contract(root):
-    manifest = root / "models/manifests/ollaya.dev/library/winnow/e4b"
-    if hashfile(manifest) != direction.WINNOW_MANIFEST:
-        raise ValueError("unexpected Winnow manifest")
+LAYA_WEIGHTS = "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c"
+
+
+def contract(root, laya=False):
+    pin = direction.LAYA_MANIFEST if laya else direction.WINNOW_MANIFEST
+    weights = LAYA_WEIGHTS if laya else WEIGHTS
+    manifest = (
+        root
+        / "models/manifests/ollaya.dev/library"
+        / ("laya/en" if laya else "winnow/e4b")
+    )
+    if hashfile(manifest) != pin:
+        raise ValueError("unexpected model manifest")
     spec = json.loads(manifest.read_bytes())
-    if spec["layers"][0]["digest"] != "sha256:" + WEIGHTS:
-        raise ValueError("unexpected Winnow weights")
+    if spec["layers"][2 if laya else 0]["digest"] != "sha256:" + weights:
+        raise ValueError("unexpected model weights")
     for layer in [spec["config"], *spec["layers"]]:
         digest = layer["digest"][7:]
         path = root / "models/blobs" / ("sha256-" + digest)
@@ -32,9 +41,10 @@ def contract(root):
         raise ValueError("runtime verification failed")
     return dict(
         root=str(root),
-        model=MODEL,
-        weights=WEIGHTS,
-        manifest=direction.WINNOW_MANIFEST,
+        model="laya:en" if laya else MODEL,
+        precision="F16" if laya else "Q8_0",
+        weights=weights,
+        manifest=pin,
         runtime=ARCHIVE,
         cuda=direction.PACK,
         revision={
@@ -46,33 +56,36 @@ def contract(root):
     )
 
 
-def setup(lab, jobs, art):
+def setup(lab, jobs, art, *, laya=False):
+    table = "laya_trial" if laya else "winnow_trial"
     if jobs != 1:
         raise ValueError("one admission required")
-    pin = lab.blob(json.dumps(contract(art.resolve()), sort_keys=True).encode())
+    pin = lab.blob(json.dumps(contract(art.resolve(), laya), sort_keys=True).encode())
     lab.db.execute(
-        "CREATE TABLE IF NOT EXISTS winnow_trial(id INTEGER PRIMARY KEY CHECK(id=1),pin TEXT,state TEXT,evidence TEXT)"
+        f"CREATE TABLE IF NOT EXISTS {table}(id INTEGER PRIMARY KEY CHECK(id=1),pin TEXT,state TEXT,evidence TEXT)"
     )
     with lab.tx():
         lab.db.execute(
-            "INSERT OR IGNORE INTO winnow_trial VALUES(1,?,'approved',NULL)", (pin,)
+            f"INSERT OR IGNORE INTO {table} VALUES(1,?,'approved',NULL)", (pin,)
         )
-        if lab.db.execute("SELECT pin FROM winnow_trial").fetchone()[0] != pin:
+        if lab.db.execute(f"SELECT pin FROM {table}").fetchone()[0] != pin:
             raise ValueError("existing admission differs")
-    return {"manifest": pin, "evaluator": VERSION}
+    return {"manifest": pin, "evaluator": "laya-direction@1" if laya else VERSION}
 
 
-def evaluate(raw):
+def evaluate(raw, laya=False):
     rows = raw["rows"]
     if (
         len(raw["ps"]) != 1
-        or raw["ps"][0]["digest"] != direction.WINNOW_MANIFEST
+        or raw["ps"][0]["digest"]
+        != (direction.LAYA_MANIFEST if laya else direction.WINNOW_MANIFEST)
         or raw["ps"][0]["device"] != "cuda:0"
         or raw["ps"][0]["size_vram"] <= 0
+        or (laya and raw["ps"][0]["details"]["quantization_level"] != "F16")
     ):
         raise ValueError("loaded CUDA model mismatch")
     if len(rows) != len(list(cases())) or any(
-        r["model"] != MODEL
+        r["model"] != ("laya:en" if laya else MODEL)
         or r.get("routing")
         or r["state_truncated"] is not False
         or r["usage"]["input_tokens"] <= 0
@@ -100,32 +113,33 @@ def evaluate(raw):
     return metrics
 
 
-def job(lab, prompt, evaluator):
+def job(lab, prompt, evaluator, *, laya=False):
+    table = "laya_trial" if laya else "winnow_trial"
     with lab.tx():
         row = lab.db.execute(
-            "SELECT pin FROM winnow_trial WHERE state='approved'"
+            f"SELECT pin FROM {table} WHERE state='approved'"
         ).fetchone()
         if (
             not row
-            or evaluator != VERSION
+            or evaluator != ("laya-direction@1" if laya else VERSION)
             or not 0 < len(prompt.strip().encode()) <= 4096
         ):
             raise ValueError("unused approved slot required")
         cfg = json.loads(lab.read(row[0]))
         root = Path(cfg["root"])
-        if cfg != contract(root):
+        if cfg != contract(root, laya):
             raise ValueError("contract changed")
-        lab.db.execute("UPDATE winnow_trial SET state='running'")
+        lab.db.execute(f"UPDATE {table} SET state='running'")
     result = {"manifest": row[0], "prompt": prompt}
     state = "failed"
     try:
-        result["raw"] = direction.execute(root, winnow=True)
-        result["metrics"] = evaluate(result["raw"])
+        result["raw"] = direction.execute(root, winnow=not laya, laya=laya)
+        result["metrics"] = evaluate(result["raw"], laya)
         state = "completed"
     except Exception as exc:
         result["failure"] = str(exc)
     evidence = lab.blob(json.dumps(result, sort_keys=True).encode())
-    lab.db.execute("UPDATE winnow_trial SET state=?,evidence=?", (state, evidence))
+    lab.db.execute(f"UPDATE {table} SET state=?,evidence=?", (state, evidence))
     if state == "failed":
         raise RuntimeError(result["failure"] + "; evidence " + evidence)
     return {"evidence": evidence, **result["metrics"]}
