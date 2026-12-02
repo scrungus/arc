@@ -46,3 +46,19 @@ class Winnow(unittest.TestCase):
         raw["ps"][0]["digest"] = "wrong"
         with self.assertRaises(ValueError):
             winnow.evaluate(raw)
+
+        for row in rows:
+            row["model"] = "laya:en"
+        loaded = raw["ps"][0]
+        loaded.update(
+            digest=winnow.direction.LAYA_MANIFEST, details={"quantization_level": "F16"}
+        )
+        self.assertTrue(winnow.evaluate(raw, laya=True)["pass"])
+        for key, bad in [
+            ("details", {"quantization_level": "F32"}),
+            ("digest", winnow.direction.WINNOW_MANIFEST),
+            ("device", "cpu"),
+        ]:
+            with self.subTest(key=key):
+                with self.assertRaises(ValueError):
+                    winnow.evaluate({**raw, "ps": [{**loaded, key: bad}]}, laya=True)
