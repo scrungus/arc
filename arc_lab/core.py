@@ -18,7 +18,9 @@ import secrets
 
 EVAL = Path(__file__).with_name("evaluator.py")
 ROOT = EVAL.parent.parent
+DEFAULT_METHODS = ("index", "constant")
 METHODS = {
+    "memoize": "Cache exact scan results per distinct query; reduce work on repeated queries.",
     "index": "Precompute an exact summary; reduce inspections including build.",
     "constant": "A constant answer eliminates inspections; test correctness first.",
 }
@@ -130,7 +132,7 @@ class Lab:
             baseline="scan",
             objective="minimize inspections including preprocessing",
             gate="exact answers on every case; fewer inspections on every repetition",
-            hypotheses=METHODS,
+            hypotheses={name: METHODS[name] for name in DEFAULT_METHODS},
             seeds=[19, 47, 83],
             dataset="synthetic-v1",
             evaluator=digest(EVAL.read_bytes()),
@@ -177,7 +179,16 @@ class Lab:
             self.event(c, "import", {"brief": m["brief_sha256"]})
         return c
 
-    def configure(self, c, task, trials, target, image=None, planner=None):
+    def configure(
+        self, c, task, trials, target, image=None, planner=None, candidates=None
+    ):
+        choices = list(DEFAULT_METHODS if candidates is None else candidates)
+        if (
+            not choices
+            or any(x not in METHODS for x in choices)
+            or len(set(choices)) != len(choices)
+        ):
+            raise ValueError("choose a nonempty list of distinct registered candidates")
         if planner is not None:
             from .sessions import command
 
@@ -206,6 +217,9 @@ class Lab:
                 target=target,
                 unresolved=[],
                 container_image=image,
+                candidates=choices,
+                hypotheses={name: METHODS[name] for name in choices},
+                promotion_rule="lowest total development inspections among candidates passing both gates; ties keep incumbent",
                 planner=planner,
                 sessions=int(planner is not None),
                 holdout="three controller-selected confirmation seeds, used once on development gate success",
@@ -282,7 +296,7 @@ class Lab:
     def quote(self, c, method, target):
         m = self.manifest(c)
         row = self.campaign(c)
-        if method not in METHODS or target != m["target"]:
+        if method not in m["hypotheses"] or target != m["target"]:
             raise ValueError("capability denied")
         if row["state"] not in ("ready", "running") or row["approved"] != self.verify(
             c
@@ -428,11 +442,31 @@ class Lab:
                     "UPDATE jobs SET state='completed',artifact=?,reason=? WHERE id=?",
                     (artifact, decision, j),
                 )
-                if accepted:
+                incumbent = self.campaign(c)["incumbent"]
+                promote = accepted
+                if accepted and incumbent:
+                    previous = self.job(incumbent)
+                    evidence = json.loads(self.read(previous["artifact"]))
+                    prior_work = sum(
+                        x["inspections"] for x in evidence["raw"][previous["method"]]
+                    )
+                    promote = (
+                        sum(x["inspections"] for x in raw[row["method"]]) < prior_work
+                    )
+                if promote:
                     self.db.execute(
                         "UPDATE campaigns SET incumbent=? WHERE id=?", (j, c)
                     )
-                self.event(c, decision, {"job": j, "evidence": artifact})
+                self.event(
+                    c,
+                    decision,
+                    {
+                        "job": j,
+                        "evidence": artifact,
+                        "promoted": promote,
+                        "previous_incumbent": incumbent,
+                    },
+                )
         except Exception as e:
             with self.tx():
                 self.db.execute(
@@ -464,9 +498,9 @@ class Lab:
                 self.event(row["c"], "expired_lease", {"job": row["id"]})
 
     def prioritize(self, c, method):
-        if method not in METHODS:
-            raise ValueError("unknown hypothesis")
         with self.tx():
+            if method not in self.manifest(c)["hypotheses"]:
+                raise ValueError("hypothesis outside campaign scope")
             if self.campaign(c)["state"] not in ("ready", "paused"):
                 raise ValueError("pause before steering")
             self.db.execute(
@@ -483,7 +517,7 @@ class Lab:
             "SELECT method FROM jobs WHERE c=? AND state='queued'", (c,)
         ).fetchone()
         order = sorted(
-            METHODS,
+            self.manifest(c).get("candidates", DEFAULT_METHODS),
             key=lambda x: (
                 bool(queued and x != queued[0]),
                 bool(priority and x != priority[0]),

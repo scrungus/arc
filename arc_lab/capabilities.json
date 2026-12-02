@@ -3,7 +3,7 @@
   "name": "synthetic.cpu",
   "purpose": "Evaluate a registered declarative candidate on synthetic integers",
   "targets": ["local", "mock"],
-  "methods": ["index", "constant"],
+  "methods": ["index", "constant", "memoize"],
   "operations": ["check", "submit", "status", "cancel", "result", "usage"],
   "input_limit_bytes": 1024,
   "required_approval": "campaign contract digest",
