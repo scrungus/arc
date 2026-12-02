@@ -91,7 +91,13 @@ def run(inputs, mode):
         if mode == "replay":
             from replay import measure
 
-            raw = measure(lambda c: infer(c, mode, model), question, MANIFEST, "/cache")
+            raw = measure(
+                lambda c: infer(c, mode, model),
+                question,
+                MANIFEST,
+                "/cache",
+                (inputs,) if isinstance(inputs, str) else ("overlap", "unique"),
+            )
             raw["ps"] = http("/api/ps")["body"]["models"]
             return raw
         results = [infer(case, mode, model) for case in inputs]

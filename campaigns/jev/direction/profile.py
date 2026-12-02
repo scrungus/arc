@@ -55,7 +55,7 @@ def setup(lab, jobs, art):
     return {"manifest": pin, "evaluator": VERSION}
 
 
-def execute(art, *, winnow=False, laya=False, replay=False):
+def execute(art, *, winnow=False, laya=False, replay=False, scenario=None):
     control = Path(os.environ["XDG_RUNTIME_DIR"])
     if control.stat().st_uid != os.getuid() or control.stat().st_mode & 0o077:
         raise ValueError("private runtime required")
@@ -153,6 +153,10 @@ def execute(art, *, winnow=False, laya=False, replay=False):
         if winnow or laya:
             args.append("replay" if replay else "laya" if laya else "winnow")
         inputs = [{k: c[k] for k in ("state", "relation")} for c in cases()]
+        if scenario is not None:
+            if not replay or scenario not in ("rare3", "rare5", "rare8"):
+                raise ValueError("unregistered trace")
+            inputs = scenario
         if winnow or laya:
             samples = []
             deadline = time.monotonic() + 240

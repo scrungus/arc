@@ -17,6 +17,10 @@ def trace(scenario):
             yield (hot, hot + 1) if i % 4 != 3 else (hot, 1000 + i)
         elif scenario == "unique":
             yield (2 * i, 2 * i + 1)
+        elif scenario in ("rare3", "rare5", "rare8"):
+            # One compulsory cold query then exactly N-1 partial misses.
+            misses = {"rare3": 3, "rare5": 5, "rare8": 8}[scenario]
+            yield (0, 1000 + i if i and i % 12 == 0 and i // 12 < misses else 1)
         else:
             raise ValueError("unknown scenario")
 
@@ -32,10 +36,10 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
 
 
-def measure(invoke, question, fingerprint, directory):
+def measure(invoke, question, fingerprint, directory, scenarios=("overlap", "unique")):
     warm = invoke(case(-1))
     output = {"warm_load_ns": warm["load_duration"], "scenarios": {}}
-    for scenario in ("overlap", "unique"):
+    for scenario in scenarios:
         db = sqlite3.connect(Path(directory) / (scenario + ".sqlite"))
         db.execute("CREATE TABLE pairs(key BLOB PRIMARY KEY, result BLOB NOT NULL)")
         records = []
@@ -91,9 +95,9 @@ def measure(invoke, question, fingerprint, directory):
     return output
 
 
-def summarize(raw):
+def summarize(raw, scenarios=("overlap", "unique")):
     results = {}
-    for scenario in ("overlap", "unique"):
+    for scenario in scenarios:
         records = raw["scenarios"][scenario]
         if len(records) != 96 or any(
             len(r["direct"]["answers"]) != 2
