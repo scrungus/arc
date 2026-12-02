@@ -73,6 +73,11 @@ def build(art, checkout):
             drivers[alias] = sha(ctx / alias)
             with (ctx / "Containerfile").open("a") as stream:
                 stream.write(f"COPY {alias} /opt/arc/{paths[0].name}\n")
+        # Normalize only the private build context. Host artifacts keep 0700/0600.
+        for path in ctx.rglob("*"):
+            if path.is_symlink():
+                raise ValueError("unexpected build context symlink")
+            path.chmod(0o755 if path.is_dir() or path == entry else 0o644)
         subprocess.run(["podman", "pull", BASE], check=True, timeout=160)
         iid = art / "image-id"
         subprocess.run(
@@ -89,6 +94,34 @@ def build(art, checkout):
             ],
             check=True,
             timeout=160,
+        )
+        # No GPU, token or network access. Probe files as the exact runtime UID.
+        subprocess.run(
+            [
+                "podman",
+                "run",
+                "--rm",
+                "--pull=never",
+                "--network=none",
+                "--read-only",
+                "--cap-drop=all",
+                "--security-opt=no-new-privileges",
+                "--user=65532:65532",
+                "--memory=256m",
+                "--cpus=1",
+                "--pids-limit=24",
+                "--timeout=20",
+                "--entrypoint=/usr/local/bin/python",
+                iid.read_text().strip(),
+                "-I",
+                "-c",
+                "from pathlib import Path; import sys,json; r=Path('/opt/arc'); "
+                "sys.path.insert(0,str(r)); from tinygrad.nn.onnx import OnnxRunner; "
+                "compile((r/'bench.py').read_bytes(),'bench.py','exec'); "
+                "assert (r/'model.onnx').open('rb').read(1) and len(json.loads((r/'inputs.json').read_bytes()))==8",
+            ],
+            check=True,
+            timeout=25,
         )
         meta = {
             "image": iid.read_text().strip(),
