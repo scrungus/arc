@@ -163,3 +163,13 @@ result limit. The fixed Podman slot and account-wide lock serialize ARC access
 to device 0. Other services may still use the GPU. An interrupted attempt
 stays blocked for operator inspection. This version measures CUDA memory
 correctness. Jev evaluation and the k3s dispatcher are separate environments.
+
+### Developer identity acceptance check
+
+With the homelab ARC controller chart synced, an operator can start one bounded
+check using `python3 runner/developer/render.py | kubectl create -f -`.
+Read its outcome with `kubectl -n arc-controller logs job/<returned-name>`.
+The controller has no listener and requests a projected ten-minute API credential.
+Only its container mounts the projection. It tests its authenticated identity,
+creates, updates and removes one fixed tokenless Pod in arc-dev, and verifies
+the Secret and cross-namespace denials. The Job expires after completion.
