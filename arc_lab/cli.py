@@ -238,7 +238,15 @@ def main():
         if n == "setup":
             from .profiles import setup
 
-            if a.environment == "gpu" and a.kubeconfig and a.image:
+            if a.environment == "local-gpu":
+                from .offline_gpu import setup as setup_local_gpu
+
+                if a.kubeconfig or a.image:
+                    raise ValueError(
+                        "local-gpu has a fixed operator-owned image and no kubeconfig"
+                    )
+                out = setup_local_gpu(lab, a.jobs)
+            elif a.environment == "gpu" and a.kubeconfig and a.image:
                 from .gpu import setup_gpu
 
                 out = setup_gpu(lab, a.kubeconfig, a.image, a.jobs)
@@ -271,7 +279,11 @@ def main():
         elif n == "job":
             from .profiles import job
 
-            if a.environment == "gpu":
+            if a.environment == "local-gpu":
+                from .offline_gpu import job as local_gpu_job
+
+                out = local_gpu_job(lab, a.prompt, a.evaluator)
+            elif a.environment == "gpu":
                 from .gpu import submit_gpu
 
                 out = submit_gpu(lab, a.prompt, a.evaluator)

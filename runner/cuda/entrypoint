@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+test "$(id -u)" = 65532
+test "$(ls /sys/class/net)" = lo
+test "$(wc -l </proc/net/route)" -eq 1
+grep -Eq '^CapEff:[[:space:]]*0+$' /proc/self/status
+grep -Eq '^NoNewPrivs:[[:space:]]*1$' /proc/self/status
+grep -Eq '^Seccomp:[[:space:]]*2$' /proc/self/status
+test ! -e /run/nvidia-persistenced/socket
+test ! -e /dev/dri
+test ! -e /dev/nvidia-modeset
+test ! -e /dev/nvidia-uvm-tools
+test -c /dev/nvidia0
+test -c /dev/nvidiactl
+test -c /dev/nvidia-uvm
+awk '
+ $5=="/" && $6 ~ /^ro,/ {root=1}
+ $5=="/opt/arc/libcuda.so.1" && $6 ~ /^ro,/ {driver=1;next}
+ $5=="/" || $5 ~ /^\/(proc|sys|dev)(\/|$)/ {next}
+ $5 ~ /^\/etc\/(resolv.conf|hostname|hosts)$/ || $5=="/run/.containerenv" {next}
+ {bad=1}
+ END {exit !(driver && root && !bad)}' /proc/self/mountinfo
+case "$1" in
+ verify) echo isolated ;;
+ measure) exec /opt/arc/words ;;
+ *) exit 2 ;;
+esac

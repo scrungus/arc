@@ -1,0 +1,5 @@
+FROM docker.io/library/debian@sha256:311f7a192fd9a92b165a86b32fa3aae9005b11849bfb1db2d4fd784559ee464f
+COPY --chmod=0555 words /opt/arc/words
+COPY --chmod=0555 entrypoint /opt/arc/entrypoint
+USER 65532:65532
+ENTRYPOINT ["/opt/arc/entrypoint"]
