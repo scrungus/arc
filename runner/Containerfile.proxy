@@ -1,0 +1,5 @@
+FROM docker.io/library/alpine@sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332
+RUN apk add --no-cache squid=7.6-r0 openssl
+COPY --chmod=0444 squid.conf /etc/arc-squid.conf
+USER squid
+ENTRYPOINT ["/usr/sbin/squid","-N","-f","/etc/arc-squid.conf"]

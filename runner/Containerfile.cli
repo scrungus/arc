@@ -1,0 +1,15 @@
+FROM docker.io/library/alpine@sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332 AS base
+RUN apk add --no-cache bubblewrap && mkdir -p /runtime/bin /runtime/lib && \
+    cp /usr/bin/bwrap /runtime/bin/bwrap && chmod 0555 /runtime/bin/bwrap && \
+    cp -L /lib/ld-musl-x86_64.so.1 /runtime/lib/ && \
+    ldd /usr/bin/bwrap | awk '/=> \// {print $3}' | while read -r lib; do \
+        mkdir -p "/runtime$(dirname "$lib")"; cp -L "$lib" "/runtime$lib"; done
+FROM scratch
+COPY --from=base /runtime/ /
+COPY --from=base /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --chmod=0555 codex /bin/codex
+COPY --chmod=0555 sentinel /bin/arc-sentinel
+USER 65532:65532
+ENV HOME=/work CODEX_HOME=/profile PATH=/bin
+WORKDIR /work
+ENTRYPOINT ["/bin/codex"]

@@ -143,6 +143,20 @@ def main():
     parser = argparse.ArgumentParser(prog="arc")
     parser.add_argument("--home", default=os.environ.get("ARC_HOME", ".arc"))
     cmd = parser.add_subparsers(dest="cmd", required=True)
+    setup = cmd.add_parser("setup")
+    setup.add_argument("environment")
+    setup.add_argument("--jobs", required=True, type=int)
+    setup.add_argument("--kubeconfig", type=Path)
+    setup.add_argument("--image")
+    for sub in ("gpu-status", "gpu-cancel"):
+        cmd.add_parser(sub).add_argument("attempt")
+    cmd.add_parser("planner-preflight").add_argument("--provider", action="store_true")
+    approval = cmd.add_parser("approve-evaluator")
+    approval.add_argument("proposal", type=Path)
+    approval.add_argument("digest")
+    job = cmd.add_parser("job")
+    for field in ("prompt", "environment", "evaluator"):
+        job.add_argument(field)
     for name in (
         "init",
         "doctor",
@@ -221,7 +235,49 @@ def main():
         lab = Lab(a.home)
         c = getattr(a, "campaign", None)
         n = a.cmd
-        if n == "init":
+        if n == "setup":
+            from .profiles import setup
+
+            if a.environment == "gpu" and a.kubeconfig and a.image:
+                from .gpu import setup_gpu
+
+                out = setup_gpu(lab, a.kubeconfig, a.image, a.jobs)
+            elif a.environment == "gpu":
+                raise ValueError(
+                    "operator setup needs scoped --kubeconfig and pinned --image"
+                )
+            else:
+                out = setup(lab, a.environment, a.jobs)
+        elif n in ("gpu-status", "gpu-cancel"):
+            from .gpu import inspect_gpu
+
+            out = inspect_gpu(lab, a.attempt, n == "gpu-cancel")
+        elif n == "planner-preflight":
+            from .isolation import probe
+
+            if a.provider:
+                import subprocess
+
+                script = Path(__file__).resolve().parents[1] / "runner" / "preflight"
+                if subprocess.run([script], check=False).returncode:
+                    raise ValueError("provider preflight failed; device login disabled")
+                out = {"provider_preflight": "passed", "device_login_ready": True}
+            else:
+                out = probe(lab)
+        elif n == "approve-evaluator":
+            from .profiles import approve_version
+
+            out = approve_version(lab, a.proposal, a.digest)
+        elif n == "job":
+            from .profiles import job
+
+            if a.environment == "gpu":
+                from .gpu import submit_gpu
+
+                out = submit_gpu(lab, a.prompt, a.evaluator)
+            else:
+                out = job(lab, a.prompt, a.environment, a.evaluator)
+        elif n == "init":
             out = {"home": str(lab.home), "schema": 2}
         elif n == "doctor":
             out = inspect()

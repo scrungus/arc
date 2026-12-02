@@ -180,7 +180,15 @@ class Lab:
         return c
 
     def configure(
-        self, c, task, trials, target, image=None, planner=None, candidates=None
+        self,
+        c,
+        task,
+        trials,
+        target,
+        image=None,
+        planner=None,
+        candidates=None,
+        evaluator_contract=None,
     ):
         choices = list(DEFAULT_METHODS if candidates is None else candidates)
         if (
@@ -224,6 +232,9 @@ class Lab:
                 sessions=int(planner is not None),
                 holdout="three controller-selected confirmation seeds, used once on development gate success",
             )
+            if evaluator_contract:
+                m["evaluation_contract"] = evaluator_contract
+                m["seeds"] = evaluator_contract["seeds"]
             self.db.execute(
                 "INSERT OR IGNORE INTO holdouts VALUES(?,?)",
                 (c, pack([secrets.randbelow(2**31) for _ in range(3)])),
