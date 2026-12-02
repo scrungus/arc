@@ -141,7 +141,8 @@ def setup(lab, jobs, art):
     lab.db.execute(
         "CREATE TABLE IF NOT EXISTS jev_gpu(id INTEGER PRIMARY KEY CHECK(id=1), contract TEXT, state TEXT, evidence TEXT)"
     )
-    if lab.db.execute("SELECT 1 FROM jev_gpu").fetchone():
+    previous = lab.db.execute("SELECT contract,state FROM jev_gpu").fetchone()
+    if previous and previous[1] != "approved":
         raise ValueError("GPU slot already provisioned")
     art = art.resolve()
     build(art, art / "backend")
@@ -155,8 +156,18 @@ def setup(lab, jobs, art):
         "containerfile": sha(ROOT / "Containerfile"),
         "cpu_evidence": lab.db.execute("SELECT evidence FROM jev_pilot").fetchone()[0],
     }
+    if previous:
+        frozen["supersedes_unused"] = previous[0]
     pin = lab.blob(json.dumps(frozen, sort_keys=True).encode())
-    lab.db.execute("INSERT INTO jev_gpu VALUES(1,?,'approved',NULL)", (pin,))
+    with lab.tx():
+        if previous:
+            if not lab.db.execute(
+                "UPDATE jev_gpu SET contract=? WHERE contract=? AND state='approved'",
+                (pin, previous[0]),
+            ).rowcount:
+                raise ValueError("approval already consumed")
+        else:
+            lab.db.execute("INSERT INTO jev_gpu VALUES(1,?,'approved',NULL)", (pin,))
     return {"manifest": pin, "environment": ENVIRONMENT}
 
 
