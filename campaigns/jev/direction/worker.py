@@ -1,3 +1,5 @@
+import hashlib
+from pathlib import Path
 import json
 import socket
 import subprocess
@@ -8,7 +10,19 @@ sys.path.insert(0, "/code")
 from trial import http, decide, valid
 
 
-def run(inputs):
+WINNOW = "winnow:e4b"
+MANIFEST = "dd4bf88aa50bebb02e7a26fbebed14682befd037e3e89789ee22b9793f82d226"
+WEIGHTS = "840e3f50e5a9c218727f44e121d1b37cc9e2c3b318c8eb422ba6ef2e27b618a2"
+
+
+def run(inputs, winnow=False):
+    if winnow:
+        manifest = Path("/models/manifests/ollaya.dev/library/winnow/e4b").read_bytes()
+        if (
+            hashlib.sha256(manifest).hexdigest() != MANIFEST
+            or json.loads(manifest)["layers"][0]["digest"] != "sha256:" + WEIGHTS
+        ):
+            raise ValueError("Winnow manifest or weights identity mismatch")
     if {name for _, name in socket.if_nameindex()} != {"lo"}:
         raise RuntimeError("unexpected network")
     server = subprocess.Popen(
@@ -39,7 +53,22 @@ def run(inputs):
                     },
                 }
             }
-            response = decide(case["state"], qs)
+            if winnow:
+                response = http(
+                    "/api/decide",
+                    {
+                        "model": WINNOW,
+                        "state": case["state"],
+                        "questions": qs,
+                        "keep_alive": "3m",
+                    },
+                )
+                if response["body"].get("model") != WINNOW or response["body"].get(
+                    "routing"
+                ):
+                    raise ValueError("unexpected Winnow response identity or routing")
+            else:
+                response = decide(case["state"], qs)
             if (
                 not valid(response, qs)
                 or response["body"].get("usage", {}).get("input_tokens", 0) <= 0
@@ -57,4 +86,4 @@ def run(inputs):
 
 
 if __name__ == "__main__":
-    print(json.dumps(run(json.load(sys.stdin))))
+    print(json.dumps(run(json.load(sys.stdin), sys.argv[1:] == ["winnow"])))

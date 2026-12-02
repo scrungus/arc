@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 from ..typed.profile import verify
 from ..typed.prepare import MANIFEST, ARCHIVE, hashfile
 from .fixture import cases, score, MIN_CORRECT, MIN_TRIPLES
@@ -13,6 +14,7 @@ from arc_lab.offline_gpu import NODES
 
 ENVIRONMENT = "jev-gpu"
 VERSION = "direction@1"
+WINNOW_MANIFEST = "dd4bf88aa50bebb02e7a26fbebed14682befd037e3e89789ee22b9793f82d226"
 PACK = "b0aae9ee60769d93990e42e2d06baf29d3fa13a2301604ed717240901c47302a"
 HERE = Path(__file__).resolve().parent
 TRIAL = HERE.parent / "typed/trial.py"
@@ -52,7 +54,7 @@ def setup(lab, jobs, art):
     return {"manifest": pin, "evaluator": VERSION}
 
 
-def execute(art):
+def execute(art, *, winnow=False):
     control = Path(os.environ["XDG_RUNTIME_DIR"])
     if control.stat().st_uid != os.getuid() or control.stat().st_mode & 0o077:
         raise ValueError("private runtime required")
@@ -129,24 +131,74 @@ def execute(art):
             "--chdir",
             "/tmp",
             "/usr/bin/prlimit",
-            "--cpu=100",
+            "--cpu=240" if winnow else "--cpu=100",
             "--fsize=1048576",
             "--",
             "/usr/bin/python3",
             "-I",
             "/worker.py",
         ]
+        if winnow:
+            args.append("winnow")
         inputs = [{k: c[k] for k in ("state", "relation")} for c in cases()]
-        proc = subprocess.run(
-            args, input=json.dumps(inputs), capture_output=True, text=True, timeout=120
-        )
-        if proc.returncode:
-            raise RuntimeError(proc.stderr[-600:])
-        raw = json.loads(proc.stdout)
+        if winnow:
+            samples = []
+            deadline = time.monotonic() + 240
+            with subprocess.Popen(
+                args,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            ) as child:
+                payload = json.dumps(inputs)
+                try:
+                    while time.monotonic() < deadline:
+                        try:
+                            stdout, stderr = child.communicate(payload, timeout=1)
+                            break
+                        except subprocess.TimeoutExpired:
+                            payload = None
+                            sample = subprocess.check_output(
+                                [
+                                    "nvidia-smi",
+                                    "-i",
+                                    "0",
+                                    "--query-gpu=memory.used,memory.free,utilization.gpu",
+                                    "--format=csv,noheader,nounits",
+                                ],
+                                text=True,
+                                timeout=4,
+                            )
+                            used, free, util = map(int, sample.strip().split(","))
+                            samples.append([used, free, util])
+                            if free < 512:
+                                raise RuntimeError("GPU memory headroom exhausted")
+                    else:
+                        raise TimeoutError("Winnow worker deadline")
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait(timeout=5)
+                if child.returncode:
+                    raise RuntimeError(stderr[-900:])
+            raw = json.loads(stdout)
+            raw["gpu_samples_used_free_mib_util_pct"] = samples
+        else:
+            proc = subprocess.run(
+                args,
+                input=json.dumps(inputs),
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            if proc.returncode:
+                raise RuntimeError(proc.stderr[-600:])
+            raw = json.loads(proc.stdout)
         ps = raw["ps"]
         if (
             len(ps) != 1
-            or ps[0]["digest"] != MANIFEST
+            or ps[0]["digest"] != (WINNOW_MANIFEST if winnow else MANIFEST)
             or ps[0]["device"] != "cuda:0"
             or ps[0]["size_vram"] <= 0
         ):
