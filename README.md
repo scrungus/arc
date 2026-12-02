@@ -142,3 +142,24 @@ that terminal. The only persistent login storage is the labelled Podman volume
 `arc-codex-device-v1`. After sign-in, `./runner/preflight smoke` checks
 subscription status and submits one fixed literal prompt with a 60-second
 deadline. Campaign workers cannot invoke this operator command.
+
+### Offline local GPU
+
+On the provisioned Linux amd64 Podman host, submit the fixed CUDA memory diagnostic:
+
+    ./arc job "Verify CUDA device-memory readback" local-gpu cuda-words@1
+
+Operator setup is `./arc setup local-gpu --jobs 2`. It needs rootless Podman,
+PyYAML, a C compiler, NVIDIA's standard device-0 CDI declaration and access to
+the pinned Debian base image. Setup builds and pins the worker by image ID and
+checks its isolation before recording the allowance. Each submission consumes
+one admission, including failed attempts. The prompt is retained in SQLite and
+never reaches the container. The controller compares all 64 returned words to
+the expected values and saves the raw readback and result in the evidence store.
+
+The compute-only container has no external network, a read-only root, no
+capabilities, a 20-second runtime limit, 192 MiB of RAM, 0.25 CPU, and a 4 KiB
+result limit. The fixed Podman slot and account-wide lock serialize ARC access
+to device 0. Other services may still use the GPU. An interrupted attempt
+stays blocked for operator inspection. This version measures CUDA memory
+correctness. Jev evaluation and the k3s dispatcher are separate environments.
