@@ -173,3 +173,27 @@ The controller has no listener and requests a projected ten-minute API credentia
 Only its container mounts the projection. It tests its authenticated identity,
 creates, updates and removes one fixed tokenless Pod in arc-dev, and verifies
 the Secret and cross-namespace denials. The Job expires after completion.
+
+### Fixed Kubernetes developer CPU job
+
+On a trusted lab controller checkout, the operator runs `./arc setup dev-cpu --jobs 1`.
+This authorizes one submission for roughly five minutes. The setup process creates
+a deadline-limited controller Job and opens a private stdin attachment. Its
+local helper needs the operator's configured kubectl context until cleanup.
+The helper accepts only a fixed start or cancel signal. The three-input client
+needs access to the same trusted ARC home and no Kubernetes credentials.
+
+```sh
+./arc job "Check the synthetic integer reduction" dev-cpu integer-squares@1
+./arc dev-status
+```
+
+The tokenless CPU Job sums the squares of integers 0 through 255. ARC checks
+the observed integer against the independent closed-form result and stores
+the measurement, evaluator version, authority digest and brief in its evidence
+store. Retry the identical command or use status after a client disconnect.
+Use `./arc dev-cancel` to request cancellation. Failed or ambiguous attempts
+consume the slot; the controller and child have deadlines and TTL cleanup.
+The local helper and its files belong to the trusted operator account. Keep
+agent-authored code outside that account. Separate setup is required for
+another slot. This workflow exercises a fixed evaluator for synthetic data.

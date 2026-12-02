@@ -2,7 +2,11 @@
 
 import json
 from pathlib import Path
-from controller import CONTAINER, SECURITY
+
+if __package__:
+    from .controller import CONTAINER, SECURITY
+else:
+    from controller import CONTAINER, SECURITY
 
 
 def job():

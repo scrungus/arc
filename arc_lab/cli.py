@@ -148,6 +148,8 @@ def main():
     setup.add_argument("--jobs", required=True, type=int)
     setup.add_argument("--kubeconfig", type=Path)
     setup.add_argument("--image")
+    for sub in ("dev-status", "dev-cancel"):
+        cmd.add_parser(sub)
     for sub in ("gpu-status", "gpu-cancel"):
         cmd.add_parser(sub).add_argument("attempt")
     cmd.add_parser("planner-preflight").add_argument("--provider", action="store_true")
@@ -238,7 +240,13 @@ def main():
         if n == "setup":
             from .profiles import setup
 
-            if a.environment == "local-gpu":
+            if a.environment == "dev-cpu":
+                from .dev_cpu import setup as dev_setup
+
+                if a.image or a.kubeconfig:
+                    raise ValueError("fixed operator context required")
+                out = dev_setup(lab, a.jobs)
+            elif a.environment == "local-gpu":
                 from .offline_gpu import setup as setup_local_gpu
 
                 if a.kubeconfig or a.image:
@@ -256,6 +264,10 @@ def main():
                 )
             else:
                 out = setup(lab, a.environment, a.jobs)
+        elif n in ("dev-status", "dev-cancel"):
+            from .dev_cpu import status
+
+            out = status(lab, n == "dev-cancel")
         elif n in ("gpu-status", "gpu-cancel"):
             from .gpu import inspect_gpu
 
@@ -279,7 +291,11 @@ def main():
         elif n == "job":
             from .profiles import job
 
-            if a.environment == "local-gpu":
+            if a.environment == "dev-cpu":
+                from .dev_cpu import job as dev_job
+
+                out = dev_job(lab, a.prompt, a.evaluator)
+            elif a.environment == "local-gpu":
                 from .offline_gpu import job as local_gpu_job
 
                 out = local_gpu_job(lab, a.prompt, a.evaluator)
