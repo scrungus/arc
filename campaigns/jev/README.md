@@ -100,3 +100,15 @@ The protocol at commit `2322fba` ran once through `./arc --home "$ARC_HOME" job 
 | Unique | Exact cache | 80.168 / 82.386 | 192 | 0/192 | 0/96 |
 
 An overlap hit used a mean 30.77 microseconds of client thread CPU. With zero reuse, caching saved no inference and added 0.265 ms to the observed median. The small no-reuse p95 difference has no established significance. These measurements apply to this file-backed SQLite pilot, synthetic trace and serial local client. They exclude remote network latency, batching and production storage behavior. Private evidence SHA-256: `c0a465729f83b8bd8d989b76d046f9a62457165118e4f530693b211e8efe84be`.
+
+### Bounded planner-led continuation
+
+With the privately staged original brief, verified SciFact and Winnow artifacts, the prepared Python environment (DuckDB 2.0.1), and the isolated subscription planner already signed in, run from the reviewed checkout:
+
+```sh
+timeout 1200 "$PILOT/prep-env/bin/python" -B -m campaigns.jev.commission "$PILOT" "$PILOT/commission-tranche-1"
+```
+
+The operator owns the private state directory and supplies the pinned Codex binary on PATH. Reusing a completed directory returns its report. An incomplete ledger blocks further dispatch pending reconciliation. The private ledger holds the original brief digest, the filtered commission, decisions, input digests, provider receipts and experiment evidence. The fixed menu allows one lexical development baseline, one structural CPU comparison and three CUDA trace variants. The planner may also stop and describe unavailable work. Each call receives the open scientific commission, fixed capabilities, prior findings and the results so far. Use a new state directory only for a separately authorized tranche.
+
+The first live tranche took two planner calls and 52.5 seconds. ARC first selected BM25 coverage because candidate pruning had little evidence. Across 32 numerically ordered training queries and all 5,183 SciFact documents, macro recall of known relevant documents was 0.344, 0.625, 0.750, 0.875 and 0.875 at depths 1, 5, 10, 50 and 100. Incomplete labels and the deterministic training subset limit interpretation. ARC identified exhaustive Winnow development scoring as an unavailable capability needed to measure scorer-relative coverage. Its second decision chose the 5/96 miss-bearing trace at the nearest-rank p95 boundary. Pair results matched exactly, cache hits were 186/192 and 91/96 queries were all hits. Direct query p50/p95 measured 78.470/81.446 ms versus 0.070/19.590 ms cached. This is one synthetic serial trace. The tranche stopped at its two-call/two-experiment budget.
