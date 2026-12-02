@@ -58,13 +58,17 @@ The token is scoped to the one campaign bound at startup. Keep it outside files,
 
 ## Codex, Jev and the homelab
 
-The planning adapter builds a read-only `codex exec --json --output-schema` invocation and validates its structured final message. It parses optional provider-reported usage and rejects failures, malformed results, timeouts and incomplete streams. For an opt-in operator-side session, configure a draft with `--planner-model MODEL --effort low --session-seconds 30`, review and approve it, then run `./arc plan CAMPAIGN --local-codex`. This permits one advisory proposal; it does not trigger a campaign. A launch reserves the session before dispatch, so an ambiguous exit cannot authorize a retry. Apply a reviewed proposal using `prioritize`. Provider balance remains unknown.
-
-The local subprocess runner uses the same trusted operator account's subscription login, a fresh directory, an allowlisted environment, ephemeral mode, read-only sandboxing, disabled user configuration/rules, no API-key fallback, a process-group deadline and a 64 KiB output ceiling. It requires a documented blanket no-tools mode before starting inference. The inspected CLI did not advertise that mode. On that version the command deliberately stops at preflight. A logged-in CLI alone does not establish tool isolation. Tests exercised the subprocess path with a CLI double, never a real subscription prompt. Do not export ARC state or login credentials to campaign workers.
+Run `./arc planner-preflight` to probe the installed standalone CLI with bubblewrap.
+The offline namespace exposes the CLI binary and a dedicated private ARC profile.
+The planner transport and response parser have subprocess tests with a CLI double.
+Subscription inference and device login are disabled pending a verified isolated
+transport with provider-only connectivity and no model tools.
 
 To stage a supplied Jev brief, run `./arc import /path/to/02-jev-semantic-database-research-prompt.md`. Review the draft. The bundled fixtures can exercise the framework but do not implement Jev. Before commissioning Jev, register its actual baseline, implement its evaluator and define synthetic or licensed data, gates and approved resource limits. No Jev brief was included in this checkout.
 
-Keep the controller outside Kubernetes. The remote worker in this release is a loopback mock; a real GPU or SSH worker cannot be enabled by setting a hostname. A future lab adapter needs a dedicated identity, authenticated transport, typed benchmark-only inputs, an exclusive lease when needed and verified artifact return. JupyterHub is suitable for separate manual exploratory analysis. No GPU, paid service, external target, hardware-management capability or raw shell is registered.
+Run the controller outside Kubernetes. The mock remote gateway remains available.
+The separate GPU adapter below is limited to one fixed synthetic CUDA diagnostic.
+JupyterHub can be used independently for manual analysis.
 
 ## Verification
 
@@ -73,3 +77,55 @@ python3 -m unittest discover -s tests -v
 ```
 
 The core suite uses only the standard library. With the optional MCP SDK installed it also exercises the actual MCP stdio handshake and a tool call through the HTTP gateway. See [development notes](DEVELOPMENT.md) for scope and remaining work.
+
+### Three-input CPU jobs
+
+From the ARC checkout, the operator runs `./arc setup cpu --jobs 5` once.
+Setup runs the confined evaluator, pins its digest and approves five submissions
+in this ARC home. Repeating setup preserves the consumed allowance. A researcher runs:
+
+    ./arc job "Compare repeated count queries" cpu count@1
+
+The prompt is retained as the research question. The evaluator selects the actual
+synthetic workload. Available versions are count@1, lookup@1 and signal@1.
+Every submission runs all three registered candidates and their paired baseline.
+The existing dashboard, report and export commands use the resulting campaign ID.
+A crash during launch can consume one admission. The operator can inspect the
+campaign timeline before resubmitting. The GPU module is a staging adapter for a
+fixed CUDA diagnostic and requires independent cluster validation before use.
+
+### Iterating on a CPU evaluator
+
+Use a Git worktree for an evaluator proposal. For example, commit the following
+JSON as `count-v2.json` in your experiment worktree.
+
+    {"version":"count@2","parent":"count@1","seeds":[11,29,53]}
+
+The operator reviews the file and approves its exact SHA-256 with
+`./arc approve-evaluator count-v2.json REVIEWED_DIGEST`. Selecting `count@2`
+reruns the baseline and every registered candidate, including the prior incumbent.
+Compare scores within that run. The proposal can change public development seeds
+only. The correctness gate, private confirmation seeds and permissions are
+controller-owned. Operator commands require trusted local access. ARC does not
+grant experiment authors a shell on the controller.
+
+### Optional k3s diagnostic
+
+The cluster operator first provisions the dedicated namespace, restricted pod
+security, GPU quota, deny-all network policy and scoped service accounts from the
+companion homelab chart. Verify CNI policy enforcement and obtain a dedicated
+arc-dispatch kubeconfig and a vetted digest-pinned image with Python and CUDA
+PyTorch. Keep that kubeconfig outside the checkout. Then run:
+
+    ./arc setup gpu --jobs 1 --kubeconfig /operator/arc-dispatch.yaml --image REGISTRY/IMAGE@sha256:DIGEST
+    ./arc job "Validate integer reduction on CUDA" gpu cuda-squares@1
+    ./arc gpu-status ATTEMPT
+    ./arc gpu-cancel ATTEMPT
+
+Setup checks identity, quota, network policy and server admission by dry-run.
+Submission runs fixed code with a 90-second deadline. Status independently checks
+the exact integer result and records evidence. Query within 24 hours, before the
+Job TTL expires. Unknown submission outcomes keep their reservation for review.
+The GPU request reserves one schedulable slot. On time-sliced hardware it does
+not guarantee exclusive VRAM or uncontended timing. Research network acquisition
+and arbitrary workloads are unavailable on this adapter.

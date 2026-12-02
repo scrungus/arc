@@ -84,12 +84,16 @@ def run_local(lab, c, binary=None):
             "an approved ready campaign with one planner session is required"
         )
     reviewed_digest = lab.verify(c)
-    executable = shutil.which(binary or "codex")
+    if binary is None:
+        raise PermissionError(
+            "isolated subscription transport unavailable; run planner-preflight"
+        )
+    executable = shutil.which(binary)
     if not executable:
         raise ValueError("Codex executable unavailable")
     executable = os.path.abspath(executable)
     env = {
-        "HOME": str(Path.home()),
+        "HOME": "/nonexistent",
         "PATH": os.pathsep.join(
             [str(Path(executable).parent), "/usr/local/bin", "/usr/bin", "/bin"]
         ),
