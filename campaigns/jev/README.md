@@ -56,3 +56,13 @@ The overlength control returned HTTP 200 with truncation flagged, and the malfor
 A separate one-request hardware check used the same release binary and existing model manifest, with the campaign-local CUDA 13 pack, compute devices and explicit `cuda:0` selection. Both the release archive digest and the per-library checksums passed. The untruncated request returned HTTP 200. The runtime reported Decima-small F32, `cuda:0`, and 510,021,184 bytes of model VRAM. The daemon exited and device memory returned to its pre-probe level. This establishes CUDA feasibility for that build. It is a single cold request and supplies no throughput or quality estimate. [Ollaya v0.18.0 distribution layout](https://github.com/ollaya-dev/ollaya/blob/v0.18.0/docs/distribution.md)
 
 **Next ticket — test role sensitivity before optimizing serving.** Freeze one prompt and the exact input framing. Build a development fixture from 12 new asymmetric facts across containment, precedence, and ownership. For each fact score the stated orientation, its reversal, and an unrelated negative. Report all three predictions per fact, false-positive rate, and always-yes/always-no controls. Reserve a separate sealed set of entities, phrasings and facts for later confirmation. Use the previous three cases only as recorded diagnostic evidence and score the holdout once after freezing the protocol.
+
+### Registered directional development result
+
+The fixed `jev-gpu` profile uses the same verified Ollaya v0.18.0 archive, Decima-small manifest and CUDA 13 pack. Place the release's verified `ollaya-linux-amd64-cuda.tar.zst` at `$ARTIFACTS/cuda-check/pack.tar.zst` alongside the typed profile artifacts. An operator authorizes one job with `./arc --home "$ARC_HOME" setup jev-gpu --jobs 1 --artifacts "$ARTIFACTS"`. Submit with:
+
+```sh
+./arc --home "$ARC_HOME" job "Evaluate directional relations on the frozen development triples" jev-gpu direction@1
+```
+
+Commit `48fb4ea` froze the 12 development facts, role framing, gold labels and gate before inference. Passing required at least 28/36 correct decisions and 8/12 entirely correct triples. Decima-small answered yes on all 36 requests: 12/12 correct as stated, 0/12 reversed, 0/12 unrelated negatives and 0/12 complete triples. Always-yes scored 12/36 and always-no scored 24/36. All 36 responses explicitly reported complete input (112–117 tokens; 512-token context). The evaluator checked the loaded model digest, CUDA device and positive VRAM allocation. The namespace and daemon were torn down. A separate confirmation fixture was reserved before dispatch and never run. This is a negative development result for the frozen prompt, model and synthetic facts; it does not estimate task-wide accuracy.
