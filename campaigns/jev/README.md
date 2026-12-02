@@ -66,3 +66,16 @@ The fixed `jev-gpu` profile uses the same verified Ollaya v0.18.0 archive, Decim
 ```
 
 Commit `48fb4ea` froze the 12 development facts, role framing, gold labels and gate before inference. Passing required at least 28/36 correct decisions and 8/12 entirely correct triples. Decima-small answered yes on all 36 requests: 12/12 correct as stated, 0/12 reversed, 0/12 unrelated negatives and 0/12 complete triples. Always-yes scored 12/36 and always-no scored 24/36. All 36 responses explicitly reported complete input (112–117 tokens; 512-token context). The evaluator checked the loaded model digest, CUDA device and positive VRAM allocation. The namespace and daemon were torn down. A separate confirmation fixture was reserved before dispatch and never run. This is a negative development result for the frozen prompt, model and synthetic facts; it does not estimate task-wide accuracy.
+
+### Winnow E4B comparison
+
+The registered `jev-winnow-gpu` environment evaluates the same 36 development inputs and choice prompt with Winnow E4B Q8_0. The operator supplies the Ollaya v0.18.0 runtime archive, CUDA pack and a model store containing the verified [E4B manifest](https://github.com/ollaya-dev/ollaya/blob/v0.18.0/registry/v2/library/winnow/manifests/e4b) and its five digest-addressed blobs. The upstream model release includes its Apache 2.0 license and base-model attribution. [Pinned weights and release files](https://huggingface.co/EldanRing/Winnow-E4B/tree/734302fe5fbfeb3f21a7ece62653c9539be4aaf3)
+
+```sh
+./arc --home "$ARC_HOME" setup jev-winnow-gpu --jobs 1 --artifacts "$ARTIFACTS"
+./arc --home "$ARC_HOME" job "Evaluate directional relations on the frozen development triples" jev-winnow-gpu winnow-direction@1
+```
+
+Winnow passed the preregistered development thresholds with 35/36 correct decisions and 11/12 complete triples. Correct by orientation was 12/12 stated, 11/12 reversed and 12/12 unrelated. The corresponding Decima-small run scored 12/36 and 0/12 complete triples. Each stated yes score exceeded both controls for its fact. Median paired margins were +74.115 percentage points against reversed and +83.080 against unrelated. All 36 Winnow responses reported complete input (128–133 tokens).
+
+The RTX 4070 run reported 1.737 seconds of load time and 39.34 ms median singleton backend evaluation time (39.07–66.50 ms). These endpoint counters exclude acquisition. Three one-second device samples reached 5,983 MiB used and 93% utilization. Sampling can miss short peaks. The daemon exited and device usage returned to 1 MiB at 0% utilization. Private evidence SHA-256: `c53bca1346c6afa83179e1c24ed51da29ced50d87da49dc9399297f5d4d18d21`. This fixture supports a frozen confirmation experiment. It gives no estimate of retrieval quality or cache speedup.
