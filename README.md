@@ -129,3 +129,16 @@ Job TTL expires. Unknown submission outcomes keep their reservation for review.
 The GPU request reserves one schedulable slot. On time-sliced hardware it does
 not guarantee exclusive VRAM or uncontended timing. Research network acquisition
 and arbitrary workloads are unavailable on this adapter.
+
+For the pinned Linux amd64 CLI, run `./arc planner-preflight --provider` from
+the release checkout on the rootless Podman host. It builds disposable images,
+checks the unsigned-in CLI, verifies provider TLS and proxy denials, and tests
+whether a sandboxed process can read a synthetic marker inside CODEX_HOME.
+After it succeeds, use `./runner/preflight device-login` in a private terminal.
+Keep that process running during authorization. For a reconnectable private
+TTY use `tmux new-session -s arc-device './runner/preflight device-login'`
+on the trusted operator host if tmux is installed. Device output stays in
+that terminal. The only persistent login storage is the labelled Podman volume
+`arc-codex-device-v1`. After sign-in, `./runner/preflight smoke` checks
+subscription status and submits one fixed literal prompt with a 60-second
+deadline. Campaign workers cannot invoke this operator command.

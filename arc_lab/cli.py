@@ -150,7 +150,7 @@ def main():
     setup.add_argument("--image")
     for sub in ("gpu-status", "gpu-cancel"):
         cmd.add_parser(sub).add_argument("attempt")
-    cmd.add_parser("planner-preflight")
+    cmd.add_parser("planner-preflight").add_argument("--provider", action="store_true")
     approval = cmd.add_parser("approve-evaluator")
     approval.add_argument("proposal", type=Path)
     approval.add_argument("digest")
@@ -255,7 +255,15 @@ def main():
         elif n == "planner-preflight":
             from .isolation import probe
 
-            out = probe(lab)
+            if a.provider:
+                import subprocess
+
+                script = Path(__file__).resolve().parents[1] / "runner" / "preflight"
+                if subprocess.run([script], check=False).returncode:
+                    raise ValueError("provider preflight failed; device login disabled")
+                out = {"provider_preflight": "passed", "device_login_ready": True}
+            else:
+                out = probe(lab)
         elif n == "approve-evaluator":
             from .profiles import approve_version
 

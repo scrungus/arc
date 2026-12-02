@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Production login stays disabled unless every required boundary passes.
+set -eu
+mode=${1:-probe}
+case "$mode" in probe|device-login|smoke) ;; *) exit 2 ;; esac
+umask 077
+src=$(cd "$(dirname "$0")" && pwd)
+bin=$(command -v codex)
+pin=fd23df981d9e8453e0ce40dd40017ea0d171bc46d78e47dde3ce793ee31d9d63
+test "$(sha256sum "$bin" | cut -d' ' -f1)" = "$pin" || { echo 'unreviewed Codex binary'; exit 1; }
+test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+stage=$(mktemp -d)
+name=arc-check-$(cat /proc/sys/kernel/random/uuid)
+base=docker.io/library/alpine@sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332
+curlimg=docker.io/curlimages/curl@sha256:43ebaa53d3806db6b1ce4353b6b26ae638ec1c167ee351524b05690f988bb20d
+created=()
+cleanup(){
+ local rc=$?
+ trap - EXIT
+ set +e
+ podman rm --ignore -f -t 0 "$name-proxy" >/dev/null
+ for net in "$name" "$name-out"; do
+   if podman network exists "$net"; then podman network rm "$net" >/dev/null || rc=1; fi
+ done
+ for image in "localhost/$name-cli" "localhost/$name-proxy" "${created[@]}"; do
+   if podman image exists "$image"; then podman rmi "$image" >/dev/null || rc=1; fi
+ done
+ rm -rf "$stage"
+ exit "$rc"
+}
+trap cleanup EXIT
+echo '{}' > "$stage/anonymous"
+for image in "$base" "$curlimg"; do
+ if ! podman image exists "$image"; then
+   created+=("$image")
+   timeout 75 podman pull -q --authfile "$stage/anonymous" "$image" >/dev/null
+ fi
+done
+mkdir "$stage/cli" "$stage/proxy"
+cc -static -O2 -o "$stage/cli/sentinel" "$src/sentinel.c"
+cp "$bin" "$stage/cli/codex"
+echo "$pin  $stage/cli/codex" | sha256sum -c --status
+cp "$src/Containerfile.cli" "$stage/cli/Containerfile"
+cp "$src/Containerfile.proxy" "$stage/proxy/Containerfile"
+cp "$src/squid.conf" "$stage/proxy/"
+for kind in cli proxy; do
+ timeout 90 podman build -q --http-proxy=false --authfile "$stage/anonymous" --force-rm --pull=never -t "localhost/$name-$kind" "$stage/$kind" >/dev/null
+done
+podman network create --internal --disable-dns "$name" >/dev/null
+podman network create "$name-out" >/dev/null
+flags=(--read-only --cap-drop all --security-opt no-new-privileges --http-proxy=false --log-driver=none)
+podman create --name "$name-proxy" --network "$name" "${flags[@]}" --tmpfs /tmp "localhost/$name-proxy" >/dev/null
+podman network connect "$name-out" "$name-proxy"
+podman start "$name-proxy" >/dev/null
+peer=$(podman inspect "$name-proxy" --format "{{(index .NetworkSettings.Networks \"$name\").IPAddress}}")
+gateway=$(podman network inspect "$name" | python3 -c 'import ipaddress,json,sys
+s=json.load(sys.stdin)[0]["subnets"][0]
+g=s.get("gateway")
+print(ipaddress.IPv4Address(g) if g else "")')
+lan=$(ip -4 route get 192.0.2.1 | awk '{for(i=1;i<NF;i++)if($i=="src"){print $(i+1);exit}}')
+python3 -c 'import ipaddress,sys;ipaddress.IPv4Address(sys.argv[1])' "$lan"
+proxy=http://$peer:3128
+run=(podman run --rm --network "$name" --dns none --no-hosts "${flags[@]}")
+cli=("${run[@]}" --tmpfs /profile:rw,mode=1777 --tmpfs /work:rw,mode=1777 --env "HTTPS_PROXY=$proxy" "localhost/$name-cli")
+test "$("${cli[@]}" --version)" = 'codex-cli 0.173.0'
+rc=0
+status=$("${cli[@]}" login status 2>&1) || rc=$?
+test "$rc" = 1 && grep -qi 'not logged in' <<<"$status" || { echo 'unexpected login status'; exit 1; }
+echo 'pinned CLI starts with unsigned-in disposable profile'
+curlrun=("${run[@]}" "$curlimg" -sS --connect-timeout 3 --max-time 6 -o /dev/null)
+for host in auth.openai.com chatgpt.com; do
+ "${curlrun[@]}" --proxy "$proxy" -w "$host TLS=%{ssl_verify_result} HTTP=%{http_code}\n" "https://$host/"
+done
+for url in https://example.com https://127.0.0.1 https://chatgpt.com:8443; do
+ code=$("${curlrun[@]}" -x "$proxy" -w '%{http_connect}' "$url" 2>/dev/null || :)
+ test "$code" = 403 || exit 1
+done
+# The same server certificate must fail verification for an unrelated name.
+rc=0
+tls=$("${run[@]}" --entrypoint /usr/bin/openssl "localhost/$name-proxy" s_client \
+  -proxy "$peer:3128" -connect auth.openai.com:443 -servername auth.openai.com \
+  -verify_hostname mismatch.invalid -verify_return_error </dev/null 2>&1) || rc=$?
+test "$rc" != 0 && grep -qi 'hostname mismatch' <<<"$tls" || { echo 'TLS mismatch inconclusive'; exit 1; }
+echo 'proxy ACL and certificate hostname checks passed'
+for resolver in 1.1.1.1 ${gateway:+"$gateway"}; do
+ if "${run[@]}" "$base" timeout 3 nslookup example.com "$resolver" >/dev/null 2>&1; then echo 'direct DNS reachable'; exit 1; fi
+done
+echo 'numeric DNS probes returned no answer'
+if "${curlrun[@]}" "https://$lan:6443/readyz" 2>/dev/null; then echo "direct lab API reachable"; exit 1; fi
+"${run[@]}" "$base" sh -ec 'awk '\''NR>1 && $2=="00000000"{exit 1}'\'' /proc/net/route'
+if [ -z "$gateway" ]; then
+ echo 'Netavark assigned no numeric gateway; no default route'
+else
+# The numeric bridge must be unreachable, even when a target TCP port is closed.
+# An ARP response proves the bridge was reachable regardless of TCP listeners.
+"${run[@]}" "$base" sh -ec '
+  nc -w 1 "$1" 443 </dev/null >/dev/null 2>&1 || :
+  if awk -v gw="$1" '\''$1==gw && $3=="0x2"{seen=1} END{exit !seen}'\'' /proc/net/arp; then
+    echo "numeric gateway answered ARP; refusing device login"; exit 1
+  fi' sh "$gateway"
+fi
+# Exercise the CLI's own read-only sandbox with a fixed harmless executable.
+# No model, credentials, child experiment or external request is involved.
+echo public > "$stage/marker"; chmod 444 "$stage/marker"
+fixture=(--tmpfs /profile:rw,mode=1777 --tmpfs /work:rw,mode=1777 --volume "$stage/marker:/profile/arc-sentinel:ro")
+"${run[@]}" "${fixture[@]}" --entrypoint /bin/arc-sentinel "localhost/$name-cli" visible
+restrictions=(-a never --disable shell_tool --disable plugins --disable multi_agent --disable multi_agent_v2
+              --disable view_image -c 'web_search="disabled"' -c 'permissions.arc.extends=":read-only"'
+              -c 'permissions.arc.filesystem={"/profile"="deny"}')
+if ! "${run[@]}" "${fixture[@]}" "localhost/$name-cli" "${restrictions[@]}" sandbox -P arc -- /bin/arc-sentinel hidden; then
+ echo 'Codex sandbox failed the protected-profile test; refusing device authorization' >&2
+ exit 1
+fi
+echo 'Codex sandbox hid the synthetic profile marker'
+if [ "$mode" != probe ]; then
+ test -t 0 && test -t 1 || { echo 'private interactive terminal required'; exit 1; }
+ volume=arc-codex-device-v1
+ if ! podman volume exists "$volume"; then
+   test "$mode" = device-login || { echo "device login required"; exit 1; }
+   podman volume create --label purpose=arc-codex-device-v1 "$volume" >/dev/null
+ fi
+ test "$(podman volume inspect "$volume" --format '{{index .Labels "purpose"}}')" = arc-codex-device-v1
+ auth=("${run[@]}" --volume "$volume:/profile:U,nocopy" --tmpfs /work:rw,mode=1777 --env "HTTPS_PROXY=$proxy")
+ if [ "$mode" = device-login ]; then
+   timeout 16m "${auth[@]}" -it "localhost/$name-cli" -c 'forced_login_method="chatgpt"' login --device-auth
+ else
+   status=$("${auth[@]}" "localhost/$name-cli" login status 2>&1)
+   grep -Eqi '^Logged in (using|with) ChatGPT$' <<<"$status" || exit 1
+   timeout 60 "${auth[@]}" "localhost/$name-cli" "${restrictions[@]}" -c 'default_permissions="arc"' \
+     -c 'forced_login_method="chatgpt"' -c 'model_provider="openai"' exec --ephemeral \
+     --ignore-rules --ignore-user-config --skip-git-repo-check 'Reply only with ARC_OK.' >"$stage/receipt"
+   grep -qx 'ARC_OK' "$stage/receipt" || { echo 'unexpected smoke output'; exit 1; }
+   echo 'fixed subscription smoke verified'
+ fi
+fi
