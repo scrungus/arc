@@ -89,3 +89,14 @@ On the frozen development fixture Laya scored 19/36 with 3/12 complete triples, 
 ### Exact-cache latency protocol
 
 Before dispatch, register 96 chronological two-candidate queries per scenario. In the overlap trace three hot candidate pairs recur; every fourth query retains one hot item and introduces a new one. The control has 192 distinct candidates. Run both arms per query, alternating which goes first, serial singleton API calls and identical order. One disjoint warm-up excludes model loading. Each scenario starts with an empty private filesystem-backed SQLite store; direct scoring has no result store. Cache the full typed answer after a complete validated decision, keyed by effective state, question, pinned manifest and schema. Require exact ordered answer parity, including scores, and expected inference counts. Measure query wall time from candidate construction through decoding and any SQLite commit, before evidence recording. Report median, nearest-rank p95, zero-miss queries, pair hits, calls and per-hit thread CPU (key through result decode). The client and daemon share a private loopback namespace. These are single-run local measurements on shared hardware, without batching, quality evaluation or speculative warming.
+
+The protocol at commit `2322fba` ran once through `./arc --home "$ARC_HOME" job "Measure paired exact-cache query latency" jev-cache-gpu cache-latency@1` after one-job setup using Winnow's artifacts. All ordered answers and probabilities matched on all 192 paired queries. The excluded cold load took 1.878 s. Median direct backend inference was 39.60 ms per candidate.
+
+| Trace | Arm | Query p50 / p95 (ms) | Inferences | Pair hits | Zero-miss queries |
+|---|---|---:|---:|---:|---:|
+| Overlap | Direct | 79.981 / 82.648 | 192 | 0/192 | 0/96 |
+| Overlap | Exact cache | 0.076 / 42.792 | 30 | 162/192 | 69/96 |
+| Unique | Direct | 79.903 / 82.632 | 192 | 0/192 | 0/96 |
+| Unique | Exact cache | 80.168 / 82.386 | 192 | 0/192 | 0/96 |
+
+An overlap hit used a mean 30.77 microseconds of client thread CPU. With zero reuse, caching saved no inference and added 0.265 ms to the observed median. The small no-reuse p95 difference has no established significance. These measurements apply to this file-backed SQLite pilot, synthetic trace and serial local client. They exclude remote network latency, batching and production storage behavior. Private evidence SHA-256: `c0a465729f83b8bd8d989b76d046f9a62457165118e4f530693b211e8efe84be`.
