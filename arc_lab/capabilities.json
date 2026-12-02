@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "synthetic.cpu",
+  "purpose": "Evaluate a registered declarative candidate on synthetic integers",
+  "targets": ["local", "mock"],
+  "methods": ["index", "constant"],
+  "operations": ["check", "submit", "status", "cancel", "result", "usage"],
+  "input_limit_bytes": 1024,
+  "required_approval": "campaign contract digest",
+  "max_parallel_per_target": 1,
+  "quota_unit": "trial",
+  "estimated_evaluations_per_trial": 2,
+  "timeout_per_evaluation_seconds": 4,
+  "capabilities": {"network": false, "privileged": false, "shell": false, "gpu": false},
+  "artifact_access": "campaign-scoped checksummed development results",
+  "on_ambiguous_exit": "block target; never automatically retry"
+}

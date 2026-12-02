@@ -4,101 +4,267 @@ import json
 import os
 import platform
 import shutil
-import sys
+import time
 import zipfile
+import secrets
+import hmac
+from urllib.parse import parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .core import Lab, METHODS, pack
+from .summary import markdown
 
 
-def export(lab,c,path):
-    r=lab.report(c)
-    with zipfile.ZipFile(path,"x",compression=zipfile.ZIP_DEFLATED) as z:
-        z.writestr("report.json",pack(r))
-        z.writestr("brief.md",lab.read(r["brief"]))
-        z.writestr("evaluator.py",lab.read(r["manifest"]["evaluator"]))
-        for v,body in lab.db.execute("SELECT v,body FROM manifests WHERE c=?",(c,)):
-            z.writestr(f"manifests/{v}.json",body)
+def export(lab, c, path):
+    r = lab.report(c)
+    with zipfile.ZipFile(path, "x", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("report.json", pack(r))
+        z.writestr("REPORT.md", markdown(r))
+        z.write(Path(__file__).with_name("replay.py"), "replay.py")
+        z.writestr("brief.md", lab.read(r["brief"]))
+        z.writestr("evaluator.py", lab.read(r["manifest"]["evaluator"]))
+        for v, body in lab.db.execute("SELECT v,body FROM manifests WHERE c=?", (c,)):
+            z.writestr(f"manifests/{v}.json", body)
+        z.writestr(
+            "REPLAY.txt",
+            "For each evidence JSON: pipe its plan object as JSON into python3 -I evaluator.py. Compare errors, cases and inspections, not elapsed_ns. For confirmation, substitute the saved confirmation seeds.\n",
+        )
         for key in r["evidence"]:
-            z.writestr("evidence/"+key+".json",lab.read(key))
+            z.writestr("evidence/" + key + ".json", lab.read(key))
     return str(path)
 
 
-def render(lab,c):
+def render(lab, c, token=None):
     from urllib.parse import quote
+
     if c:
-        r=lab.report(c)
-        sections=[("Contract",r["manifest"]),("State",{k:r[k] for k in ("state","approved","incumbent")}),
-                  ("Usage",r["usage"]),("Experiments",r["jobs"]),("Timeline",r["timeline"]),("Evidence",r["evidence"])]
-        content="".join("<h2>"+title+"</h2><pre>"+html.escape(json.dumps(data,indent=2))+"</pre>" for title,data in sections)
+        r = lab.report(c)
+        sections = [
+            ("Contract", r["manifest"]),
+            ("State", {k: r[k] for k in ("state", "approved", "incumbent")}),
+            ("Usage", r["usage"]),
+            ("Experiments", r["jobs"]),
+            ("Timeline", r["timeline"]),
+            ("Evidence", r["evidence"]),
+        ]
+        content = "".join(
+            "<h2>"
+            + title
+            + "</h2><pre>"
+            + html.escape(json.dumps(data, indent=2))
+            + "</pre>"
+            for title, data in sections
+        )
+        if token:
+            buttons = "".join(
+                f'<button name="action" value="{v}">{v}</button>'
+                for v in ("pause", "resume", "stop")
+            )
+            content += f'<form method="post"><input type="hidden" name="csrf" value="{token}">{buttons}</form>'
     else:
-        content="".join(f'<p><a href="/{quote(row[0])}">{html.escape(lab.manifest(row[0])["question"])}</a> · {html.escape(row[1])}</p>'
-                        for row in lab.db.execute("SELECT id,state FROM campaigns"))
-    return ('<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=10><title>ARC Lab</title>'
-            '<style>body{max-width:70rem;margin:3rem auto;padding:1rem;font:16px system-ui}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
-            '<h1><a href="/">ARC campaigns</a></h1>'+content).encode()
+        content = "".join(
+            f'<p><a href="/{quote(row[0])}">{html.escape(lab.manifest(row[0])["question"])}</a> · {html.escape(row[1])}</p>'
+            for row in lab.db.execute("SELECT id,state FROM campaigns")
+        )
+    return (
+        "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=10><title>ARC Lab</title>"
+        "<style>body{max-width:70rem;margin:3rem auto;padding:1rem;font:16px system-ui}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>"
+        '<h1><a href="/">ARC campaigns</a></h1>' + content
+    ).encode()
 
 
-def serve(lab,port):
+def serve(lab, port):
+    token = secrets.token_hex(32)
+
     class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            if self.headers.get("Host") not in {f"127.0.0.1:{port}",f"localhost:{port}"}:
-                self.send_error(403);return
+        def do_POST(self):
+            if self.headers.get("Origin") not in {
+                f"http://127.0.0.1:{port}",
+                f"http://localhost:{port}",
+            } or self.headers.get("Host") not in {
+                f"127.0.0.1:{port}",
+                f"localhost:{port}",
+            }:
+                self.send_error(403)
+                return
+            self.connection.settimeout(3)
             try:
-                db=Lab(lab.home)
-                try: body=render(db,self.path.strip("/"))
-                finally: db.db.close()
-            except ValueError:self.send_error(404);return
+                size = int(self.headers.get("Content-Length", "-1"))
+                if not 0 < size <= 1024:
+                    raise ValueError("invalid request")
+                form = parse_qs(self.rfile.read(size).decode(), strict_parsing=True)
+                if not hmac.compare_digest(form.get("csrf", [""])[0], token):
+                    self.send_error(403)
+                    return
+                action = form["action"][0]
+                if action not in ("pause", "resume", "stop"):
+                    raise ValueError("unsupported action")
+                db = Lab(lab.home)
+                try:
+                    db.action(self.path.strip("/"), action)
+                finally:
+                    db.db.close()
+            except (ValueError, KeyError):
+                self.send_error(409)
+                return
+            self.send_response(303)
+            self.send_header("Location", self.path)
+            self.end_headers()
+
+        def do_GET(self):
+            if self.headers.get("Host") not in {
+                f"127.0.0.1:{port}",
+                f"localhost:{port}",
+            }:
+                self.send_error(403)
+                return
+            try:
+                db = Lab(lab.home)
+                try:
+                    body = render(db, self.path.strip("/"), token)
+                finally:
+                    db.db.close()
+            except ValueError:
+                self.send_error(404)
+                return
             self.send_response(200)
-            self.send_header("Content-Type","text/html; charset=utf-8")
-            self.send_header("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
-            self.end_headers();self.wfile.write(body)
-    ThreadingHTTPServer(("127.0.0.1",port),Handler).serve_forever()
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'",
+            )
+            self.end_headers()
+            self.wfile.write(body)
+
+    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
 
 
 def main():
-    parser=argparse.ArgumentParser(prog="arc")
-    parser.add_argument("--home",default=os.environ.get("ARC_HOME",".arc"))
-    cmd=parser.add_subparsers(dest="cmd",required=True)
-    for name in ("init","doctor","import","configure","validate","approve","check","submit","tick","cancel",
-                 "result","run","status","report","pause","resume","stop","steer","export","dashboard"):
-        p=cmd.add_parser(name)
-        if name=="import":p.add_argument("brief",type=Path)
-        elif name in ("tick","cancel","result"):p.add_argument("job")
-        elif name not in ("init","doctor","dashboard"):p.add_argument("campaign")
-        if name in ("configure","import"):p.add_argument("--task",choices=["lookup","count"],default="unassigned")
-        if name=="configure":p.add_argument("--trials",type=int,required=True)
-        if name in ("configure","check","submit"):p.add_argument("--target",choices=["local","mock"],default="local")
-        if name in ("check","submit"):p.add_argument("method",choices=METHODS)
-        if name=="approve":p.add_argument("digest")
-        if name=="steer":p.add_argument("--file",type=Path,required=True)
-        if name=="export":p.add_argument("--output",type=Path,required=True)
-        if name=="run":p.add_argument("--once",action="store_true")
-        if name=="dashboard":p.add_argument("--port",type=int,default=8765)
-    a=parser.parse_args()
+    parser = argparse.ArgumentParser(prog="arc")
+    parser.add_argument("--home", default=os.environ.get("ARC_HOME", ".arc"))
+    cmd = parser.add_subparsers(dest="cmd", required=True)
+    for name in (
+        "init",
+        "doctor",
+        "import",
+        "configure",
+        "validate",
+        "approve",
+        "check",
+        "submit",
+        "tick",
+        "cancel",
+        "result",
+        "run",
+        "start",
+        "scheduler",
+        "prioritize",
+        "status",
+        "report",
+        "pause",
+        "resume",
+        "stop",
+        "steer",
+        "export",
+        "dashboard",
+    ):
+        p = cmd.add_parser(name)
+        if name == "import":
+            p.add_argument("brief", type=Path)
+        elif name in ("tick", "cancel", "result"):
+            p.add_argument("job")
+        elif name not in ("init", "doctor", "dashboard", "scheduler"):
+            p.add_argument("campaign")
+        if name in ("configure", "import"):
+            p.add_argument(
+                "--task", choices=["lookup", "count", "signal"], default="unassigned"
+            )
+        if name == "configure":
+            p.add_argument("--trials", type=int, required=True)
+            p.add_argument(
+                "--image",
+                help="pinned locally cached Python image for isolated evaluation",
+            )
+        if name in ("configure", "check", "submit"):
+            p.add_argument("--target", choices=["local", "mock"], default="local")
+        if name in ("check", "submit", "prioritize"):
+            p.add_argument("method", choices=METHODS)
+        if name == "approve":
+            p.add_argument("digest")
+        if name == "steer":
+            p.add_argument("--file", type=Path, required=True)
+        if name == "export":
+            p.add_argument("--output", type=Path, required=True)
+        if name == "run":
+            p.add_argument("--once", action="store_true")
+        if name == "report":
+            p.add_argument("--markdown", action="store_true")
+        if name == "dashboard":
+            p.add_argument("--port", type=int, default=8765)
+    a = parser.parse_args()
     try:
-        lab=Lab(a.home);c=getattr(a,"campaign",None);n=a.cmd
-        if n=="init":out={"home":str(lab.home),"schema":1}
-        elif n=="doctor":out={"os":platform.system(),"arch":platform.machine(),
-            "executables":{x:shutil.which(x) for x in ("git","codex","podman","docker","nvidia-smi")},
-            "external_network":"not probed","gpu_runtime":"not probed","live_workers":"disabled"}
-        elif n=="import":out=lab.create(a.brief.read_bytes(),a.task)
-        elif n=="configure":out=lab.configure(c,a.task,a.trials,a.target)
-        elif n=="validate":out=lab.verify(c)
-        elif n in ("approve","pause","resume","stop","steer"):
-            lab.action(c,n,a.file.read_text() if n=="steer" else getattr(a,"digest",""));out=lab.campaign(c)["state"]
-        elif n in ("check","submit"):out=getattr(lab,"quote" if n=="check" else "submit")(c,a.method,a.target)
-        elif n=="tick":out=lab.execute(a.job)
-        elif n=="cancel":lab.cancel(a.job);out=lab.job(a.job)
-        elif n=="result":out=lab.job(a.job)
-        elif n=="run":out=lab.run(c,a.once)
-        elif n in ("status","report"):out=lab.report(c)
-        elif n=="export":out=export(lab,c,a.output)
-        elif n=="dashboard":serve(lab,a.port);return
-        print(out if isinstance(out,str) else json.dumps(out,indent=2))
-    except (ValueError,OSError,KeyError,RuntimeError) as exc:
-        parser.exit(2,f"arc: {exc}\n")
+        lab = Lab(a.home)
+        c = getattr(a, "campaign", None)
+        n = a.cmd
+        if n == "init":
+            out = {"home": str(lab.home), "schema": 2}
+        elif n == "doctor":
+            out = {
+                "os": platform.system(),
+                "arch": platform.machine(),
+                "executables": {
+                    x: shutil.which(x)
+                    for x in ("git", "codex", "podman", "docker", "nvidia-smi")
+                },
+                "external_network": "not probed",
+                "gpu_runtime": "not probed",
+                "live_workers": "disabled",
+            }
+        elif n == "import":
+            out = lab.create(a.brief.read_bytes(), a.task)
+        elif n == "configure":
+            out = lab.configure(c, a.task, a.trials, a.target, a.image)
+        elif n == "prioritize":
+            lab.prioritize(c, a.method)
+            out = "priority recorded"
+        elif n == "validate":
+            out = lab.verify(c)
+        elif n == "scheduler":
+            while True:
+                lab.schedule_once()
+                time.sleep(2)
+        elif n in ("approve", "start", "pause", "resume", "stop", "steer"):
+            lab.action(
+                c, n, a.file.read_text() if n == "steer" else getattr(a, "digest", "")
+            )
+            out = lab.campaign(c)["state"]
+        elif n in ("check", "submit"):
+            out = getattr(lab, "quote" if n == "check" else "submit")(
+                c, a.method, a.target
+            )
+        elif n == "tick":
+            out = lab.execute(a.job)
+        elif n == "cancel":
+            lab.cancel(a.job)
+            out = lab.job(a.job)
+        elif n == "result":
+            out = lab.job(a.job)
+        elif n == "run":
+            out = lab.run(c, a.once)
+        elif n in ("status", "report"):
+            out = lab.report(c)
+            if getattr(a, "markdown", False):
+                out = markdown(out)
+        elif n == "export":
+            out = export(lab, c, a.output)
+        elif n == "dashboard":
+            serve(lab, a.port)
+            return
+        print(out if isinstance(out, str) else json.dumps(out, indent=2))
+    except (ValueError, OSError, KeyError, RuntimeError) as exc:
+        parser.exit(2, f"arc: {exc}\n")
 
 
-if __name__=="__main__":main()
+if __name__ == "__main__":
+    main()
