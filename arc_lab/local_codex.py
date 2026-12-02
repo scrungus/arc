@@ -83,6 +83,7 @@ def run_local(lab, c, binary=None):
         raise PermissionError(
             "an approved ready campaign with one planner session is required"
         )
+    reviewed_digest = lab.verify(c)
     executable = shutil.which(binary or "codex")
     if not executable:
         raise ValueError("Codex executable unavailable")
@@ -101,7 +102,11 @@ def run_local(lab, c, binary=None):
         settings = m["planner"]
         with lab.tx():
             row = lab.campaign(c)
-            if row["approved"] != lab.verify(c) or row["state"] != "ready":
+            if (
+                row["approved"] != reviewed_digest
+                or reviewed_digest != lab.verify(c)
+                or row["state"] != "ready"
+            ):
                 raise ValueError("dispatch disabled")
             if lab.db.execute(
                 "SELECT 1 FROM events WHERE c=? AND kind='planner_reserved'", (c,)
@@ -110,7 +115,9 @@ def run_local(lab, c, binary=None):
             lab.event(c, "planner_reserved", settings)
         try:
             schema = Path(tmp) / "answer.schema.json"
-            schema.write_text(json.dumps(SCHEMA))
+            scoped_schema = json.loads(json.dumps(SCHEMA))
+            scoped_schema["properties"]["candidate"]["enum"] = list(m["hypotheses"])
+            schema.write_text(json.dumps(scoped_schema))
             argv = command(settings["model"], settings["effort"], schema)
             argv[0:2] = [
                 executable,
@@ -135,6 +142,10 @@ def run_local(lab, c, binary=None):
             ).encode()
             start = time.monotonic()
             result = parse_events(bounded(argv, tmp, env, settings["seconds"], prompt))
+            if result["proposal"]["candidate"] not in m["hypotheses"]:
+                raise ValueError(
+                    "planner proposed a candidate outside the approved contract"
+                )
             with lab.tx():
                 # Advisory only. A pause/stop while the planner drains is respected.
                 lab.event(

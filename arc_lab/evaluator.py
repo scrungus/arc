@@ -52,6 +52,15 @@ def measure(task, method, seed):
         if method == "scan":
             answers = [max(samples[:stop]) for stop in stops]
             inspections = sum(stops)
+        elif method == "memoize":
+            cache = {}
+            answers = []
+            inspections = len(stops)
+            for stop in stops:
+                if stop not in cache:
+                    cache[stop] = max(samples[:stop])
+                    inspections += stop
+                answers.append(cache[stop])
         elif method == "index":
             peaks = []
             for sample in samples:
@@ -81,8 +90,14 @@ def measure(task, method, seed):
         for value in rows:
             table[value] = table.get(value, 0) + 1
         inspections += len(rows)
+    cache = {}
     for q in queries:
-        if method == "scan":
+        if method == "memoize":
+            inspections += 1
+            if q in cache:
+                answers.append(cache[q])
+                continue
+        if method in ("scan", "memoize"):
             found = 0
             for v in rows:
                 inspections += 1
@@ -97,7 +112,10 @@ def measure(task, method, seed):
             found = 0
         else:
             raise ValueError("unregistered treatment")
-        answers.append(found if task == "count" else int(bool(found)))
+        answer = found if task == "count" else int(bool(found))
+        answers.append(answer)
+        if method == "memoize":
+            cache[q] = answer
     return dict(
         seed=seed,
         inspections=inspections,

@@ -183,6 +183,12 @@ def main():
         if name == "configure":
             p.add_argument("--trials", type=int, required=True)
             p.add_argument(
+                "--candidate",
+                choices=METHODS,
+                action="append",
+                help="allowed candidate, repeat to select several",
+            )
+            p.add_argument(
                 "--planner-model",
                 help="explicit allowance for one advisory subscription session",
             )
@@ -231,7 +237,9 @@ def main():
                 if a.planner_model
                 else None
             )
-            out = lab.configure(c, a.task, a.trials, a.target, a.image, settings)
+            out = lab.configure(
+                c, a.task, a.trials, a.target, a.image, settings, a.candidate
+            )
         elif n == "plan":
             from .local_codex import run_local
 
