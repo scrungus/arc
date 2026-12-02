@@ -314,6 +314,10 @@ def main():
             ):
                 raise ValueError("unverified predecessor")
             report = json.loads(blob)
+            commission["remaining_trial_slots"] = 1
+            commission["budget_reconciliation"] = (
+                "Count eleven prior activities conservatively, including the failed B2 admission and the one-request CUDA packaging check. Original 12-attempt envelope leaves one dispatch. Second call may interpret and stop. GPU ceilings leave more than one 240-second reservation."
+            )
             commission["prior_report"] = report
             commission["prior_report_sha256"] = pin
             for experiment in report["results"]:
@@ -324,7 +328,14 @@ def main():
         with sqlite3.connect(args.state / "loop.db") as db:
             print(
                 json.dumps(
-                    run(db, commission, menu, plan, lambda key: dispatch(key, base)),
+                    run(
+                        db,
+                        commission,
+                        menu,
+                        plan,
+                        lambda key: dispatch(key, base),
+                        max_trials=1 if args.continuation else 2,
+                    ),
                     indent=2,
                 )
             )

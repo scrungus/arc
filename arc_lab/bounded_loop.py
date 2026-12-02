@@ -14,7 +14,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def run(db, commission, menu, planner, dispatch):
+def run(db, commission, menu, planner, dispatch, *, max_trials=2):
     db.execute(
         "CREATE TABLE IF NOT EXISTS loop_events(id INTEGER PRIMARY KEY,kind TEXT,payload BLOB,sha TEXT)"
     )
@@ -44,6 +44,8 @@ def run(db, commission, menu, planner, dispatch):
         available = {
             k: v for k, v in menu.items() if k not in [r["choice"] for r in results]
         }
+        if len(results) >= max_trials:
+            available = {}
         packet = dict(
             commission=commission,
             available=available,
