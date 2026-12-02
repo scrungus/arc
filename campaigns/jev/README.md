@@ -36,3 +36,16 @@ A bounded RTX 4070 run compared 72 GPU logits (eight pairs × three batch sizes 
 At concurrency one, median warm singleton latency was 72.0 ms over 16 requests. Warm throughput was 13.9, 38.4 and 88.3 pairs/s for batches 1, 4 and 8 respectively, calculated from two eight-pair passes per batch size. These are worker timings including score readback. The first batch-one pass took 48.36 s; the total container run took 54.48 s. The first attempt failed on image permissions before inference and remains recorded separately. No ranking or full-context quality metric was measured.
 
 For a typed decision comparison, Ollaya's pinned Decima-small registry manifest identifies 510,020,643 bytes of model layers and an Apache-2.0 checkpoint. A separate local Ollaya runner and same-endpoint reference are needed. Start with short complete inputs, reject overlength responses, and compare singleton and grouped decisions before allowing reuse across request shapes. [Runtime and layer digests](https://github.com/ollaya-dev/ollaya/blob/8f400d45c5ee9bcf55a628b21993d3022ab34b89/registry/v2/library/decima/manifests/small) · [Model and license](https://huggingface.co/amyrmahdy/decima-small/tree/2e7f4d0757df0215f48f2a9b2b589e1f3a6348ed)
+
+### Typed-decision CPU pilot
+
+The `jev-typed-cpu` profile runs the verified Apache-2.0 [Ollaya v0.18.0 release](https://github.com/ollaya-dev/ollaya/releases/tag/v0.18.0) and the pinned Decima-small manifest above. The release and registry snapshot have identical model manifest bytes. Stage the archive and checked model layers outside Git with `python3 campaigns/jev/typed/prepare.py "$ARTIFACTS"`. From the checkout:
+
+```sh
+./arc --home "$ARC_HOME" setup jev-typed-cpu --jobs 1 --artifacts "$ARTIFACTS"
+./arc --home "$ARC_HOME" job "Compare ordered containment decisions on complete synthetic states" jev-typed-cpu decima-decisions@1
+```
+
+Every decision uses the same local `/api/decide` endpoint. A blue box contains a coin and a pen sits outside. The model chose “yes” for all three containment questions: box → coin, coin → box, and box → pen. It matched one of the three independent relation labels and all three color controls. All six short decisions matched their grouped counterparts exactly at the returned probability precision. Two concurrent singleton repeats also matched. This tiny fixture exposes a directional failure and does not justify cache reuse across question groupings in general.
+
+The overlength control returned HTTP 200 with truncation flagged, and the malformed question returned HTTP 422. Both were ineligible for exact-cache insertion. The runner retains raw evidence only. Ollaya reported CPU execution and zero VRAM, and its private loopback daemon exited after the trial. Typed-decision CUDA execution remains unverified.
