@@ -148,7 +148,9 @@ def main():
     setup.add_argument("--jobs", required=True, type=int)
     setup.add_argument("--kubeconfig", type=Path)
     setup.add_argument("--image")
-    setup.add_argument("--brief", type=Path)
+    files = setup.add_mutually_exclusive_group()
+    files.add_argument("--brief", type=Path)
+    files.add_argument("--artifacts", type=Path)
     for sub in ("dev-status", "dev-cancel"):
         cmd.add_parser(sub)
     for sub in ("gpu-status", "gpu-cancel"):
@@ -246,7 +248,7 @@ def main():
             if a.environment in REGISTRY:
                 if a.image or a.kubeconfig:
                     raise ValueError("registered profile owns its execution policy")
-                out = REGISTRY[a.environment].setup(lab, a.jobs, a.brief)
+                out = REGISTRY[a.environment].setup(lab, a.jobs, a.brief or a.artifacts)
             elif a.environment == "dev-cpu":
                 from .dev_cpu import setup as dev_setup
 

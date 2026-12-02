@@ -1,0 +1,7 @@
+FROM docker.io/library/python@sha256:1475c4f5b6bcb7d35e57661d6f5d7429ec4041275633c15f2b49350ac898276d
+COPY tinygrad /opt/arc/tinygrad
+COPY model.onnx inputs.json bench.py entrypoint /opt/arc/
+COPY libnvidia-ptxjitcompiler.so.1 libnvidia-gpucomp.so /opt/arc/
+ENV LD_LIBRARY_PATH=/opt/arc PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 CUDA=1 CUDA_PTX=1 CACHELEVEL=0 DISABLE_COMPILER_CACHE=1 CUDA_CACHE_DISABLE=1 HOME=/nonexistent
+USER 65532:65532
+ENTRYPOINT ["/opt/arc/entrypoint"]

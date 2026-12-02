@@ -2,4 +2,6 @@
 
 from .jev import profile
 
-REGISTRY = {profile.ENVIRONMENT: profile}
+from .jev.gpu import profile as gpu_profile
+
+REGISTRY = {p.ENVIRONMENT: p for p in (profile, gpu_profile)}
