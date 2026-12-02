@@ -56,8 +56,8 @@ def contract(root, laya=False):
     )
 
 
-def setup(lab, jobs, art, *, laya=False):
-    table = "laya_trial" if laya else "winnow_trial"
+def setup(lab, jobs, art, *, laya=False, replay=False):
+    table = "replay_trial" if replay else "laya_trial" if laya else "winnow_trial"
     if jobs != 1:
         raise ValueError("one admission required")
     pin = lab.blob(json.dumps(contract(art.resolve(), laya), sort_keys=True).encode())
@@ -70,7 +70,14 @@ def setup(lab, jobs, art, *, laya=False):
         )
         if lab.db.execute(f"SELECT pin FROM {table}").fetchone()[0] != pin:
             raise ValueError("existing admission differs")
-    return {"manifest": pin, "evaluator": "laya-direction@1" if laya else VERSION}
+    return {
+        "manifest": pin,
+        "evaluator": "cache-latency@1"
+        if replay
+        else "laya-direction@1"
+        if laya
+        else VERSION,
+    }
 
 
 def evaluate(raw, laya=False):
@@ -113,15 +120,18 @@ def evaluate(raw, laya=False):
     return metrics
 
 
-def job(lab, prompt, evaluator, *, laya=False):
-    table = "laya_trial" if laya else "winnow_trial"
+def job(lab, prompt, evaluator, *, laya=False, replay=False):
+    table = "replay_trial" if replay else "laya_trial" if laya else "winnow_trial"
     with lab.tx():
         row = lab.db.execute(
             f"SELECT pin FROM {table} WHERE state='approved'"
         ).fetchone()
         if (
             not row
-            or evaluator != ("laya-direction@1" if laya else VERSION)
+            or evaluator
+            != (
+                "cache-latency@1" if replay else "laya-direction@1" if laya else VERSION
+            )
             or not 0 < len(prompt.strip().encode()) <= 4096
         ):
             raise ValueError("unused approved slot required")
@@ -133,8 +143,15 @@ def job(lab, prompt, evaluator, *, laya=False):
     result = {"manifest": row[0], "prompt": prompt}
     state = "failed"
     try:
-        result["raw"] = direction.execute(root, winnow=not laya, laya=laya)
-        result["metrics"] = evaluate(result["raw"], laya)
+        result["raw"] = direction.execute(
+            root, winnow=not laya, laya=laya, replay=replay
+        )
+        if replay:
+            from .replay import summarize
+
+            result["metrics"] = summarize(result["raw"])
+        else:
+            result["metrics"] = evaluate(result["raw"], laya)
         state = "completed"
     except Exception as exc:
         result["failure"] = str(exc)

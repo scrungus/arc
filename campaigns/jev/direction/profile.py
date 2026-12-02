@@ -55,7 +55,7 @@ def setup(lab, jobs, art):
     return {"manifest": pin, "evaluator": VERSION}
 
 
-def execute(art, *, winnow=False, laya=False):
+def execute(art, *, winnow=False, laya=False, replay=False):
     control = Path(os.environ["XDG_RUNTIME_DIR"])
     if control.stat().st_uid != os.getuid() or control.stat().st_mode & 0o077:
         raise ValueError("private runtime required")
@@ -118,6 +118,17 @@ def execute(art, *, winnow=False, laya=False):
             (HERE / "worker.py", "/worker.py"),
         ]:
             args += ["--ro-bind", src, dst]
+        if replay:
+            cache = Path(tmp) / "cache-files"
+            cache.mkdir()
+            args += [
+                "--bind",
+                cache,
+                "/cache",
+                "--ro-bind",
+                HERE / "replay.py",
+                "/code/replay.py",
+            ]
         for k, v in {
             "PATH": "/usr/bin",
             "HOME": "/tmp",
@@ -140,7 +151,7 @@ def execute(art, *, winnow=False, laya=False):
             "/worker.py",
         ]
         if winnow or laya:
-            args.append("laya" if laya else "winnow")
+            args.append("replay" if replay else "laya" if laya else "winnow")
         inputs = [{k: c[k] for k in ("state", "relation")} for c in cases()]
         if winnow or laya:
             samples = []
