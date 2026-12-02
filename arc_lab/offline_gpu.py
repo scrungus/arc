@@ -180,6 +180,7 @@ def execute(image, mode):
             "arc.local/compute=0",
             "--network=none",
             "--no-hosts",
+            "--passwd=false",
             "--http-proxy=false",
             "--read-only",
             "--read-only-tmpfs=false",
