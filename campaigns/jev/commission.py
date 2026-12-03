@@ -61,9 +61,11 @@ def planner_events(output):
 def plan(packet, account, profile=None):
     profile = profile or selection("mastermind")
     data = encode(packet)
+    slot = getattr(account, "profile_slot", None)
+    route = ["slot-plan", slot] if slot else ["plan"]
     try:
         proc = launcher.execute(
-            [ROOT / "runner/preflight", "plan", *cli_args(profile)],
+            [ROOT / "runner/preflight", *route, *cli_args(profile)],
             data, getattr(account, "launch_phase", None),
         )
     except subprocess.TimeoutExpired as exc:
@@ -630,10 +632,20 @@ def main():
                                 artifact_sha256=digest(encode(artifact)))
 
         if async_config:
+            # Check capacity before creating a provider operation. Every launch
+            # rechecks its exact assigned slot under the host-wide durable claim.
+            checked_slots = False
+            def check_async_launch(db, operation):
+                nonlocal checked_slots
+                if not checked_slots:
+                    for slot in ["mastermind", *[f"worker-{i+1}" for i in range(async_config["workers"])]]:
+                        launcher.check_slot(slot)
+                    checked_slots = True
+                launcher.preflight(db, operation)
             commission["async_policy_sha256"] = args.async_policy_sha256
             print(json.dumps(async_workers.run(
                 campaign_db, scope_path, args.state, commission, catalog, async_config, roles, limit, plan,
-                launch_check=launcher.preflight,
+                launch_check=check_async_launch,
                 compact_recall=args.recall_evidence if args.compact_handoff else None)))
             return
         with closing(sqlite3.connect(args.state / "loop.db")) as db, db:

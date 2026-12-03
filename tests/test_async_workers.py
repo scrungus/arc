@@ -571,6 +571,8 @@ class ParallelCommission(unittest.TestCase):
             def transport(cmd, **kwargs):
                 if cmd[0] != commission.ROOT / "runner/preflight":
                     return native(cmd, **kwargs)
+                self.assertEqual(cmd[1], "slot-plan")
+                self.assertIn(cmd[2], ("mastermind", "worker-1", "worker-2"))
                 with tempfile.TemporaryDirectory() as home:
                     return native(
                         [
@@ -584,7 +586,7 @@ class ParallelCommission(unittest.TestCase):
                             "-c",
                             'model_providers.fixture.wire_api="responses"',
                             "exec",
-                            *cmd[2:],
+                            *cmd[3:],
                             "--sandbox",
                             "read-only",
                             "--json",
@@ -609,6 +611,7 @@ class ParallelCommission(unittest.TestCase):
                         patch.object(sys, "argv", args),
                         patch.object(commission, "brief", return_value="fixture"),
                         patch.object(commission.launcher, "preflight"),
+                        patch.object(commission.launcher, "check_slot"),
                         patch.object(
                             commission.launcher,
                             "execute",
@@ -667,7 +670,7 @@ class ParallelCommission(unittest.TestCase):
 import sys
 from unittest.mock import patch
 from campaigns.jev import commission
-with patch.object(commission,'brief',return_value='fixture'),patch.object(commission,'plan',side_effect=AssertionError('unexpected provider invocation')):
+with patch.object(commission.launcher,'check_slot'),patch.object(commission,'brief',return_value='fixture'),patch.object(commission,'plan',side_effect=AssertionError('unexpected provider invocation')):
     commission.main()
 """
                 replay = native(

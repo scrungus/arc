@@ -66,6 +66,7 @@ def initialize(db):
     CREATE TABLE IF NOT EXISTS async_events(seq INTEGER PRIMARY KEY, job TEXT UNIQUE NOT NULL,
       state TEXT NOT NULL, detail TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS async_deadlines(run TEXT PRIMARY KEY, deadline INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS async_profile_slots(id TEXT PRIMARY KEY,slot TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS async_receipts(id TEXT PRIMARY KEY, receipt TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS async_ops(
       id TEXT PRIMARY KEY, run TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL,
@@ -133,6 +134,14 @@ def reserve(
             >= slots
         ):
             return None
+        pool = (["mastermind"] if role["role"] == "mastermind"
+                else [f"worker-{n + 1}" for n in range(slots)])
+        used = {r[0] for r in db.execute(
+            "SELECT slot FROM async_profile_slots JOIN async_ops USING(id) WHERE phase='invoking'")}
+        slot = next((s for s in pool if s not in used), None)
+        if slot is None:
+            return None
+        db.execute("INSERT INTO async_profile_slots VALUES(?,?)", (op, slot))
         db.execute(
             "INSERT INTO async_ops VALUES(?,?,?,?,?,?,?,NULL)",
             (op, run, name, role["role"], "invoking", exposure, json.dumps(packet)),
@@ -158,6 +167,8 @@ def perform(path, op, packet, role, invoke):
 
         from arc_lab import launcher
 
+        charge.profile_slot = db.execute(
+            "SELECT slot FROM async_profile_slots WHERE id=?", (op,)).fetchone()[0]
         charge.launch_phase = lambda name, code: launcher.phase(db, op, name, code)
         try:
             answer, receipt = invoke(packet, charge, role)
