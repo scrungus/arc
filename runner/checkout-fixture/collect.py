@@ -15,6 +15,20 @@ def matches(expected,actual):
         return isinstance(actual,list) and len(actual)==len(expected) and all(matches(a,b) for a,b in zip(expected,actual))
     return type(expected) is type(actual) and expected==actual
 
+def reviewed_roles(planned,actual):
+    if not matches(planned,actual): return False
+    for kind in ("containers","initContainers"):
+        for expected,observed in zip(planned[kind],actual[kind]):
+            if set(observed)-set(expected)-{"terminationMessagePath","terminationMessagePolicy"}:
+                return False
+            if observed.get("terminationMessagePath","/dev/termination-log")!="/dev/termination-log":
+                return False
+            if observed.get("terminationMessagePolicy","File")!="File": return False
+            for original,mount in zip(expected.get("volumeMounts",[]),observed.get("volumeMounts",[])):
+                if original.get("readOnly",False)!=mount.get("readOnly",False): return False
+                if set(mount)-set(original)-{"readOnly"}: return False
+    return True
+
 def collect(operation,job_uid,directory,request=kube.api):
     who=request("POST","/apis/authentication.k8s.io/v1/selfsubjectreviews",
                 {"apiVersion":"authentication.k8s.io/v1","kind":"SelfSubjectReview"},expected=201)
@@ -26,7 +40,7 @@ def collect(operation,job_uid,directory,request=kube.api):
     podname=kube.owned_pod(request,name,job_uid)
     path="/api/v1/namespaces/arc/pods/"+podname
     pod=request("GET",path)
-    if not matches(template["spec"]["template"]["spec"],pod["spec"]): raise ValueError("Pod fixture differs")
+    if not reviewed_roles(template["spec"]["template"]["spec"],pod["spec"]): raise ValueError("Pod fixture differs")
     uid=pod["metadata"]["uid"]
     def log(role):
         return request("GET",path+"/log?container="+role+"&limitBytes=48001")

@@ -51,3 +51,37 @@ class FixtureAccounting(TestCase):
             self.assertLessEqual(sidecars[1]+mem,1024)
             if c.get("restartPolicy")=="Always":
                 sidecars=[sidecars[0]+cpu,sidecars[1]+mem]
+
+    def test_failed_job_saves_process_fallback_before_grading(self):
+        import json
+        import sys
+        from unittest.mock import patch
+        folder=Path(__file__).resolve().parents[1]/"runner/checkout-fixture"
+        with patch.object(sys,"path",[str(folder),*sys.path]):
+            import collect as reader
+        op="00000000-0000-4000-8000-000000000001"
+        job=reader.render(op)
+        job["metadata"]["uid"]="job1"
+        job["status"]=dict(conditions=[dict(type="Failed",status="True")])
+        name=job["metadata"]["name"]
+        pod=dict(metadata=dict(name=name+"-ab",uid="pod1",namespace="arc",ownerReferences=[
+            dict(name=name,uid="job1",controller=True,kind="Job")]),spec=job["spec"]["template"]["spec"],
+            status=dict(phase="Failed",initContainerStatuses=[dict(name="worker",restartCount=0,
+                state=dict(terminated=dict(exitCode=1)))]))
+        def api(method,path,*args,**kwargs):
+            if path.endswith("/selfsubjectreviews"):
+                return dict(status=dict(userInfo=dict(username=reader.kube.CONTROLLER)))
+            if path.endswith("/"+name): return job
+            if "labelSelector" in path: return dict(items=[pod])
+            if "container=worker" in path: return dict(version=1,fixture=True,operation=op,pod_uid="pod1",
+                container="worker",exit=1,wall_usec=250,child_user_usec=11,child_system_usec=2,child_maxrss_kib=9)
+            if "metrics.k8s.io" in path or "container=collector" in path: raise RuntimeError("unavailable")
+            return pod
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with self.assertRaises(RuntimeError): reader.collect(op,"job1",root,api)
+            data=json.loads((root/"resources"/("checkout-"+op+".json")).read_bytes())
+            self.assertIsNone(data["supervisor"]["container_lifetime_memory_peak_bytes"])
+            self.assertEqual(data["supervisor"]["child_maxrss_kib"],9)
+            self.assertIsNone(data["kubernetes_metrics"])
+            self.assertFalse((root/("checkout-"+op+".json")).exists())

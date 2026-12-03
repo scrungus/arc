@@ -37,8 +37,8 @@ def main(artifacts):
               "--pids-limit","128","--timeout","150","--memory",c["resources"]["limits"]["memory"].replace("Mi","m"),
               "--cpus",str(int(c["resources"]["limits"]["cpu"][:-1])/1000) if c["resources"]["limits"]["cpu"].endswith("m") else "1",
               "--name",name+"-"+role]
-        for m in c["volumeMounts"]:
-            args.extend(["-v",name+"-"+m["name"]+":"+m["mountPath"]+(":ro" if m["readOnly"] else ":U")])
+        for m in c.get("volumeMounts",[]):
+            args.extend(["-v",name+"-"+m["name"]+":"+m["mountPath"]+(":ro" if m.get("readOnly") else ":U")])
         for e in c.get("env",[]): args+=["-e",e.get("name")+"="+e.get("value","fixture-pod-"+operation)]
         if "workingDir" in c: args+=["-w",c["workingDir"]]
         if detach: args+=["-d"]

@@ -67,13 +67,11 @@
             "volumeMounts": [
               {
                 "name": "work",
-                "mountPath": "/work",
-                "readOnly": false
+                "mountPath": "/work"
               },
               {
                 "name": "ipc",
-                "mountPath": "/arc-check",
-                "readOnly": false
+                "mountPath": "/arc-check"
               }
             ]
           },
@@ -114,7 +112,6 @@
                 ]
               }
             },
-            "volumeMounts": [],
             "restartPolicy": "Always",
             "startupProbe": {
               "exec": {
@@ -172,13 +169,11 @@
               },
               {
                 "name": "ipc",
-                "mountPath": "/arc-check",
-                "readOnly": false
+                "mountPath": "/arc-check"
               },
               {
                 "name": "tmp",
-                "mountPath": "/tmp",
-                "readOnly": false
+                "mountPath": "/tmp"
               }
             ],
             "restartPolicy": "Always",
@@ -293,13 +288,11 @@
             "volumeMounts": [
               {
                 "name": "work",
-                "mountPath": "/work",
-                "readOnly": false
+                "mountPath": "/work"
               },
               {
                 "name": "profile",
-                "mountPath": "/profile",
-                "readOnly": false
+                "mountPath": "/profile"
               },
               {
                 "name": "ipc",

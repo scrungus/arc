@@ -24,10 +24,11 @@ def render(operation):
                                    limits={"cpu":cpu,"memory":mem,"ephemeral-storage":"160Mi"}),
                     securityContext=dict(runAsNonRoot=True,runAsUser=65532,runAsGroup=65532,readOnlyRootFilesystem=True,
                         allowPrivilegeEscalation=False,capabilities=dict(drop=["ALL"])),
-                    volumeMounts=[dict(name=v,mountPath=volumes[v][1],readOnly=ro) for v,ro in mounts])
+                    volumeMounts=[dict(name=v,mountPath=volumes[v][1],**({"readOnly":True} if ro else {})) for v,ro in mounts])
     python=["python","-I","-B","/fixture/fixture.py"]
     seed=c("seed",control,python,["seed"],"250m","128Mi",[("work",False),("ipc",False)])
     issuer=c("issuer",control,python,["issuer"],"150m","64Mi",[])
+    del issuer["volumeMounts"]
     issuer.update(restartPolicy="Always",startupProbe=dict(exec=dict(command=["python","-I","-c",
         "import socket; socket.create_connection(('127.0.0.1',8787),1).close()"]),periodSeconds=1,failureThreshold=15))
     checker=c("checker",RUST,["sh","-ec"],["mkdir -p /tmp/vendor; exec /arc-check/cargo-feedback serve"],"850m","448Mi",
