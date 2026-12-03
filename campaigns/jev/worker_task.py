@@ -51,7 +51,7 @@ def evaluate(answer):
     }
 
 
-def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key", prediction=None, spec=None, catalog_pin=None, launch_check=None):
+def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key", prediction=None, spec=None, catalog_pin=None, launch_check=None, repair_seed=None, original_spec=None):
     from . import shortlist_patch, product_worker, task_catalog
     if spec is None and task not in ("rank-key", "shortlist-patch", "jev-cli-arity"):
         raise ValueError("unregistered worker task")
@@ -60,7 +60,12 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
         if shortlist_patch.checksum(Path(shortlist_patch.__file__).read_bytes()) != "c361ad83d13d4f58d512f34ae9a374367530f57674d1bb7c0eabb4b63f010e53":
             raise ValueError("registered evaluator changed")
     if spec is not None:
-        packet = task_catalog.packet(spec, prediction)
+        packet = task_catalog.packet(original_spec or spec, prediction)
+        if "repair" in spec:
+            from . import candidate_repair
+            if profile.get("backend") != "codex-snapshot" or original_spec is None or spec["repair"]["original_task"] != original_spec["id"]:
+                raise ValueError("repair requires registered original task and snapshot backend")
+            packet = candidate_repair.seed_packet(packet, spec["repair"], repair_seed)
     elif task == "jev-cli-arity":
         from pathlib import Path
         if product_worker.sha(Path(product_worker.__file__).read_bytes()) != "7c2d603c6249931779b99ffa3803cfccac26b0f680e142863c52b1207c1ae748":
@@ -79,10 +84,14 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
             print(json.dumps(value), file=journal, flush=True)
 
         provenance = dict(catalog_sha256=catalog_pin, task_sha256=product_worker.sha(json.dumps(spec, sort_keys=True).encode())) if spec else {}
+        if spec and "repair" in spec:
+            provenance["repair"] = spec["repair"]
         record(dict(operation=operation, task=task, **provenance, **profile))
         if launch_check:
             launch_check(db, operation)
-        if not token_usage.reserve(db, operation, limit, profile=profile,task_id=task_id):
+        if not token_usage.reserve(db, operation, limit, profile=profile,task_id=task_id,
+                **({"repair": (spec["repair"]["original_worker"], product_worker.sha(json.dumps(spec["repair"],sort_keys=True).encode()))}
+                   if spec and "repair" in spec else {})):
             record({"state": "budget exhausted"})
             return {"state": "budget exhausted"}
 
@@ -102,7 +111,9 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
                 raise ValueError("unknown worker usage")
             if spec or task == "jev-cli-arity":
                 try:
-                    artifact = task_catalog.evaluate(answer, state, spec) if spec else product_worker.evaluate(answer, state)
+                    if spec and "repair" in spec:
+                        answer = candidate_repair.grade_answer(answer, spec["repair"])
+                    artifact = task_catalog.evaluate(answer, state, original_spec or spec) if spec else product_worker.evaluate(answer, state)
                     artifact.update(provenance)
                     if artifact["verdict"] != "passed":
                         raise ValueError("independent acceptance rejected")

@@ -23,7 +23,7 @@ def summary(db):
     return {"known_tokens": known, "unknown_attempts": unknown, **receipt_waiver.report(db, known, unknown)}
 
 
-def reserve(db, operation, limit=None, *, resume_thread=None, profile=None, task_id=None, closing=False):
+def reserve(db, operation, limit=None, *, resume_thread=None, profile=None, task_id=None, closing=False, repair=None):
     """Commit admission before starting a process. Each retry needs a new operation."""
     if limit is not None and (type(limit) is not int or limit < 0):
         raise ValueError("token limit must be a nonnegative integer")
@@ -75,6 +75,13 @@ def reserve(db, operation, limit=None, *, resume_thread=None, profile=None, task
                 role TEXT NOT NULL, requested_model TEXT, requested_effort TEXT)""")
             db.execute("INSERT INTO codex_roles VALUES(?,?,?,?)",
                        (operation,profile["role"],profile["requested_model"],profile["requested_effort"]))
+        if repair is not None:
+            parent, binding = repair
+            if (not profile or profile["role"] != "worker" or parent == operation or
+                    not db.execute("SELECT 1 FROM codex_attempts WHERE operation=? AND input_total IS NOT NULL", (parent,)).fetchone()):
+                raise ValueError("repair requires a settled parent worker")
+            db.execute("CREATE TABLE IF NOT EXISTS repair_admissions(parent TEXT PRIMARY KEY, operation TEXT UNIQUE NOT NULL, binding_sha256 TEXT NOT NULL)")
+            db.execute("INSERT INTO repair_admissions VALUES(?,?,?)",(parent,operation,binding))
         if task_id:
             db.execute("CREATE TABLE IF NOT EXISTS limit_task_operations(operation TEXT PRIMARY KEY, task_id TEXT NOT NULL)")
             db.execute("INSERT INTO limit_task_operations VALUES(?,?)",(operation,task_id))
