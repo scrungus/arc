@@ -190,3 +190,15 @@ Use a fresh worker state directory and the same research base as an existing tok
 The shared meter joins `codex_roles` to `codex_attempts` by operation ID to attribute the original token counters to each role. Null requested model or effort means the CLI selected the default. The exec receipt currently supplies no verified resolved model ID. Historical operations without role metadata keep their existing charges.
 
 To let the mastermind delegate without another operator action, add `--enable-worker-task rank-key` to a normal token-metered commission invocation. Role configuration alone does not enable delegation. ARC offers this fixed task once per tranche, within the existing experiment limit. The worker reserves its own operation after the mastermind charge. The next mastermind turn receives the evaluator verdict, evaluator version, case count, operation ID and artifact digest. The expression stays in the private evidence and delegated worker journal. A failed or ambiguous invocation stops the tranche for reconciliation; replaying the same directory cannot launch it twice.
+
+### Campaign token limit modes
+
+The existing campaign meter defaults to `hard`. A new metered campaign can choose `--token-limit-mode soft` at initialization. On later launches this option asserts the saved mode. At a writer-idle boundary, select the mode using the same research base as the ongoing campaign:
+
+```sh
+python -m campaigns.jev.commission "$PILOT" "$PILOT" --set-token-limit-mode soft --token-limit 1000000
+```
+
+This standalone command acquires the commission's nonblocking exclusive base lock, checks the existing amount, appends a policy event and exits. The second positional path is unused. Its JSON receipt identifies the campaign, unchanged limit, known usage, unknown attempts and selected mode. A busy lock, active task, unknown usage or mismatched expected amount prevents the change. Use the same command with `hard` to switch back. Subsequent launches across state directories must use the policy-aware controller.
+
+Counts arrive after Codex returns. Neither mode guarantees a literal mid-call cap. At or above the limit a fresh turn or task cannot start. Hard mode settles an admitted call and uses the local evaluator and report. In soft mode an experiment selected and admitted below the cap gets a durable task ID. If an admitted worker reaches the limit, its existing dispatch can finish verification. Only if the planner requested an interpretation with a reason before dispatch and the verified evidence is available may one closing mastermind call exceed the cap. Its input contains that task ID and verified result, its only accepted action is stop, and its actual usage is charged normally. Existing time and emergency call limits still apply. No extra worker, experiment or subsequent continuation is authorized. An interrupted or ambiguous reservation is never automatically retried.
