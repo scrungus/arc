@@ -14,7 +14,7 @@ import re
 import sqlite3
 import subprocess
 import tempfile
-from arc_lab.bounded_loop import run, encode, digest
+from arc_lab.bounded_loop import DispatchBlocked, run, encode, digest
 from arc_lab.token_usage import campaign_scope, exec_receipt
 from arc_lab.role_profiles import selection, profiles, cli_args
 from .direction import profile, winnow, replay
@@ -335,7 +335,11 @@ def main():
     parser.add_argument("--emergency-max-calls", type=int, help="optional per-tranche planner safety stop")
     parser.add_argument("--role-config", type=Path, help="JSON with independent mastermind and worker model/effort pairs")
     parser.add_argument("--worker-task", choices=["rank-key"], help="separately admit one offline-evaluated coding artifact")
+    parser.add_argument("--enable-worker-task", choices=["rank-key"],
+                        help="allow the mastermind to delegate this fixed task once in this tranche")
     args = parser.parse_args()
+    if args.enable_worker_task and (args.worker_task or args.dry_scan):
+        parser.error("enable delegation only for a commission run")
     if args.worker_task and (args.dry_scan or args.emergency_max_calls is not None):
         parser.error("worker task is a separate single admission")
     roles = profiles(args.role_config)
@@ -485,6 +489,11 @@ def main():
             menu["shared_scan"] = (
                 "Prior planner's requested fixed-corpus development sweep. Six disjoint hash-selected training queries on the SAME 24 documents including their known positives plus hash-sampled others; compare BM25 and frozen Winnow reranking with binary-qrel nDCG@10 and scorer-relative coverage at 3/6/12/24. 144 fixed calls, no new labels, no holdout."
             )
+        if args.enable_worker_task:
+            if not existing_meter and args.token_limit is None:
+                raise ValueError("automatic delegation requires a shared campaign token budget")
+            menu["worker:rank-key"] = "Commission a worker to author a ranking-key expression and independently verify sort direction and tie behavior on the fixed synthetic fixture."
+            commission["enabled_worker_task"] = args.enable_worker_task
         if bootstrap:
             state_path = str(args.state.resolve())
             if existing_meter:
@@ -509,7 +518,30 @@ def main():
                 commission["budget_reconciliation"] = commission["budget_reconciliation"].replace(
                     "four planner calls, ", "")
             commission["planner_budget"] = "Planner admission uses the shared campaign token budget."
-        with sqlite3.connect(args.state / "loop.db") as db:
+        def dispatch_selected(key):
+            if key != "worker:rank-key":
+                return dispatch(key, base)
+            if args.enable_worker_task != "rank-key" or campaign_db is None or limit is None:
+                raise ValueError("worker delegation disabled")
+            from .worker_task import rank_key
+            from arc_lab.token_usage import summary
+            usage = summary(campaign_db)
+            if usage["unknown_attempts"]:
+                raise DispatchBlocked("Codex usage unknown")
+            if usage["known_tokens"] >= limit:
+                raise DispatchBlocked("token limit reached")
+            worker_state = args.state / "delegated-rank-key"
+            worker_state.mkdir(mode=0o700)
+            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan)
+            if result["state"] == "budget exhausted":
+                raise DispatchBlocked("token limit reached")
+            artifact = result["artifact"]
+            # Only evaluator-controlled metadata enters the mastermind packet.
+            return result, dict(verdict="passed", evaluator=artifact["evaluator"],
+                                cases=artifact["cases"], operation=result["operation"],
+                                artifact_sha256=digest(encode(artifact)))
+
+        with closing(sqlite3.connect(args.state / "loop.db")) as db, db:
             print(
                 json.dumps(
                     run(
@@ -517,7 +549,7 @@ def main():
                         commission,
                         menu,
                         None,
-                        lambda key: dispatch(key, base),
+                        dispatch_selected,
                         token_limit=limit,
                         campaign_db=campaign_db,
                         campaign_id=campaign_id,

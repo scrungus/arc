@@ -10,6 +10,10 @@ from . import token_usage
 from .role_profiles import selection
 
 
+class DispatchBlocked(Exception):
+    """A separately metered dispatch was denied before launch."""
+
+
 def encode(obj):
     return json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()
 
@@ -124,7 +128,12 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         if time.time() - start > 880:
             raise TimeoutError("insufficient dispatch time")
         record("experiment_reserved", dict(choice=key, turn=turn + 1))
-        raw, summary = dispatch(key)
+        try:
+            raw, summary = dispatch(key)
+        except DispatchBlocked as exc:
+            state = str(exc)
+            record("dispatch_blocked", dict(choice=key, reason=state))
+            break
         record("evidence", raw)
         results.append(
             dict(choice=key, summary=summary, evidence_sha256=digest(encode(raw)))

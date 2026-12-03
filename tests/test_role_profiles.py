@@ -37,6 +37,14 @@ class Responses(BaseHTTPRequestHandler):
                 "prediction": "fixture",
             }
         )
+        if getattr(self.server, "delegate", False) and "expression" not in answer:
+            body = json.dumps(request["input"])
+            if "artifact_sha256" in body:
+                self.server.saw_verdict = (
+                    "passed" in body and "(-score, doc_id)" not in body
+                )
+            elif "worker:rank-key" in body:
+                answer["choice"] = "worker:rank-key"
         item = dict(
             id="msg",
             type="message",
@@ -181,7 +189,7 @@ class RoleProfiles(unittest.TestCase):
                 rejected = invoke("denied", "--worker-task", "rank-key")
                 self.assertEqual(rejected["state"], "budget exhausted")
                 self.assertEqual(len(server.routes), 3)
-                with sqlite3.connect(base / "codex-campaign.sqlite3") as db:
+                with contextlib.closing(sqlite3.connect(base / "codex-campaign.sqlite3")) as db:
                     rows = db.execute(
                         "select role,requested_model,requested_effort,input_total+output_total from codex_roles join codex_attempts using(operation) order by codex_roles.rowid"
                     ).fetchall()
@@ -193,5 +201,33 @@ class RoleProfiles(unittest.TestCase):
                         ("worker", light, "low", 48),
                     ],
                 )
+                # New fixture campaign: one selection, one worker, then a review of its verdict.
+                base = base / "automatic"
+                base.mkdir()
+                server.delegate = True
+                flags = [
+                    "--role-config",
+                    str(config),
+                    "--enable-worker-task",
+                    "rank-key",
+                ]
+                report = invoke("tranche", "--token-limit", "144", *flags)
+                self.assertTrue(server.saw_verdict)
+                self.assertEqual(report["state"], "stopped")
+                self.assertEqual(report["results"][0]["choice"], "worker:rank-key")
+                self.assertEqual(
+                    server.routes[-3:],
+                    [(strong, "high"), (light, "low"), (strong, "high")],
+                )
+                self.assertEqual(report["codex_usage"]["known_tokens"], 144)
+                before = len(server.routes)
+                self.assertEqual(invoke("tranche", *flags), report)
+                self.assertEqual(len(server.routes), before)
+                base = base / "last-turn"
+                base.mkdir()
+                report = invoke("tranche", "--token-limit", "48", *flags)
+                self.assertEqual(report["state"], "token limit reached")
+                self.assertEqual(report["experiments"], 0)
+                self.assertEqual(len(server.routes), before + 1)
             finally:
                 server.shutdown()
