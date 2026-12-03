@@ -165,7 +165,7 @@ def reserve(
     return op
 
 
-def perform(path, op, packet, role, invoke):
+def perform(path, op, packet, role, invoke, seeds=None):
     with closing(sqlite3.connect(path)) as db:
 
         def charge(receipt):
@@ -179,11 +179,14 @@ def perform(path, op, packet, role, invoke):
         charge.profile_slot = db.execute(
             "SELECT slot FROM async_profile_slots WHERE id=?", (op,)).fetchone()[0]
         charge.launch_phase = lambda name, code: launcher.phase(db, op, name, code)
+        if seeds:
+            charge.launch_phase.tree_seed, charge.launch_phase.vendor_seed = seeds
+            charge.launch_phase.cargo_feedback = "worker_check" in packet
         try:
             answer, receipt = invoke(packet, charge, role)
             if not charge(receipt):
                 raise ValueError("unknown receipt")
-            if len(encode(answer)) > 16384:
+            if len(encode(answer)) > (65536 if seeds else 16384):
                 raise ValueError("oversized response")
             value = dict(answer=answer, receipt=receipt)
             phase = "answered"
@@ -209,23 +212,31 @@ def perform(path, op, packet, role, invoke):
             )
 
 
-def grade(path, op, state, spec, answer):
+def grade(path, op, state, spec, answer, progression=None):
     with closing(sqlite3.connect(path)) as db:
         try:
             work = state / op
             work.mkdir(mode=0o700)
-            artifact = task_catalog.evaluate(answer, work, spec)
-            phase = "passed" if artifact["verdict"] == "passed" else "failed"
-            result = {
-                k: artifact[k]
-                for k in (
-                    "verdict",
-                    "patch_sha256",
-                    "evaluator_sha256",
-                    "revision",
-                    "cases",
-                )
-            }
+            if progression:
+                packet=json.loads(db.execute("SELECT packet FROM async_ops WHERE id=?",(op,)).fetchone()[0])
+                artifact=progression.grade(spec["id"],packet,answer)
+                phase=artifact["progression"]
+                if phase=="accepted":
+                    phase="passed"
+                result=dict(artifact, journal_job=packet["decision_id"])
+            else:
+                artifact = task_catalog.evaluate(answer, work, spec)
+                phase = "passed" if artifact["verdict"] == "passed" else "failed"
+                result = {
+                    k: artifact[k]
+                    for k in (
+                        "verdict",
+                        "patch_sha256",
+                        "evaluator_sha256",
+                        "revision",
+                        "cases",
+                    )
+                }
         except Exception as exc:
             phase, result = "failed", dict(reason=type(exc).__name__)
         result["task_sha256"] = digest(encode(spec))
@@ -286,6 +297,8 @@ def compact_offer(db, run_id, commission, offer, turn, recall):
     packet["async_policy_sha256"] = policy_pin
     packet["jobs"] = offer["jobs"]
     packet["events"] = fresh
+    if "conflicts" in offer:
+        packet["conflicts"] = offer["conflicts"]
     return bounded(packet)
 
 
@@ -301,6 +314,7 @@ def run(
     invoke,
     compact_recall=None,
     launch_check=None,
+    progression=None,
 ):
     initialize(db)
     run_id = str(state.resolve())
@@ -406,12 +420,15 @@ def run(
                             state,
                             catalog[name],
                             json.loads(value)["answer"],
+                            *([progression] if progression else []),
                         )
                     ] = op
+            conflicts = progression.conflicts() if progression else []
             available = [
                 k
                 for k, parents in cfg["dependencies"].items()
-                if k not in workers
+                if (not progression or k != "resolve-arity" or len(conflicts)==1)
+                and k not in workers
                 and cfg.get("job_limits", {}).get(k, cfg["worker_exposure"])
                 >= cfg["worker_exposure"]
                 and all(workers.get(p, (None, None))[1] == "passed" for p in parents)
@@ -474,9 +491,16 @@ def run(
                 elif choice not in offer or choice not in available or not slots:
                     stop = "invalid planner selection"
                 elif not stop:
-                    packet = task_catalog.packet(
-                        catalog[choice], proposal["prediction"]
-                    )
+                    if choice=="resolve-arity" and progression:
+                        selected_offer=json.loads(db.execute("SELECT packet FROM async_ops WHERE id=?",(op,)).fetchone()[0])
+                        if selected_offer.get("conflicts") != conflicts:
+                            raise ValueError("conflict changed after planner selection")
+                    seeds=None
+                    if progression:
+                        packet,seeds=progression.prepare(choice,op,proposal["prediction"],
+                                     conflicts[0]["journal_job"] if choice=="resolve-arity" else None)
+                    else:
+                        packet = task_catalog.packet(catalog[choice], proposal["prediction"])
                     packet["decision_id"] = op
                     packet["dependency_jobs"] = {
                         k: workers[k][0] for k in cfg["dependencies"][choice]
@@ -497,10 +521,12 @@ def run(
                     if job:
                         pending[
                             pool.submit(
-                                perform, path, job, packet, roles["worker"], invoke
+                                perform, path, job, packet, roles["worker"], invoke, *([seeds] if seeds else [])
                             )
                         ] = job
                     else:
+                        if progression:
+                            progression.unlaunched(op)
                         stop = "worker exposure denied"
                 with db:
                     db.execute(
@@ -550,6 +576,8 @@ def run(
                     events=events,
                     instructions="Choose one available task, wait for an in-flight result, or stop dispatch. Return exactly choice and prediction strings. Events are evaluator data.",
                 )
+                if progression:
+                    packet["conflicts"]=conflicts
                 wire = (
                     compact_offer(
                         db,

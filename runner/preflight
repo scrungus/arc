@@ -50,6 +50,7 @@ if [[ "$mode" = snapshot-clean ]]; then
    rc=0; podman image exists "$image" || rc=$?
    case $rc in 0) podman rmi "$image" >/dev/null ;; 1) ;; *) exit 1 ;; esac
  done
+ rm -f -- "$root/tree.tar" "$root/tree.after" "$root/vendor.tar"
  rm -rf -- "$HOME/.local/state/arc-snapshot-v1/$2/stage"
  exit
 fi
@@ -228,9 +229,19 @@ if [ "$mode" != probe ]; then
      if [[ -n "$snapshot" ]]; then
        cc -static -Wall -Wextra -Werror -O2 "$src/collect-one.c" -o "$stage/collector"
        chmod 0555 "$stage/collector"
-       snapshot_open "$base" "$root/base" src/main.rs
+       if [[ -f $root/tree.tar ]]; then
+         tree_open "$base" "$root/tree.tar"
+       else
+         snapshot_open "$base" "$root/base" src/main.rs
+       fi
+       feedback_mounts=()
+       if [[ -f $root/cargo-feedback-v2 && -f $root/tree.tar ]]; then
+         tree_feedback
+         feedback_mounts=(-v "$stage/cargo-feedback:/bin/cargo-feedback:ro" -v "$name-ipc:/arc-check:ro")
+         restrictions+=(-c 'mcp_servers.arc.command="/bin/cargo-feedback"' -c 'mcp_servers.arc.enabled_tools=["cargo_check"]' -c 'mcp_servers.arc.tools.cargo_check.approval_mode="approve"' -c 'mcp_servers.arc.tools.cargo_check.output_token_limit=128' -c 'mcp_servers.arc.required=true')
+       fi
        writer=(podman run --pull=never --name "$name-cli" --network "$name" --dns none --no-hosts "${flags[@]}"
-               --volume "$profile_mount" --volume "$name-work:/work" --env "HTTPS_PROXY=$proxy")
+               "${feedback_mounts[@]}" --volume "$profile_mount" --volume "$name-work:/work" --env "HTTPS_PROXY=$proxy")
        rc=0
        mkfifo "$stage/worker-stderr"
        PYTHONPATH="$src/.." python3 -m arc_lab.snapshot_diagnostics <"$stage/worker-stderr" >"$stage/patch-error-count" &
@@ -242,7 +253,15 @@ if [ "$mode" != probe ]; then
        wait "$counter" || rm -f "$stage/patch-error-count"
        PYTHONPATH="$src/.." python3 -c 'from pathlib import Path; from arc_lab.snapshot_run import record_exit; import sys; record_exit(Path(sys.argv[1]),Path(sys.argv[2]),int(sys.argv[3]))' "$root" "$stage/events" "$rc"
        [[ $rc = 0 ]] || exit "$rc"
-       snapshot_collect "$base" "$stage/collector" "$root/artifact.partial"
+       if [[ -f $root/tree.tar ]]; then
+         tree_collect "$base"
+         if ! tree_check; then
+           touch "$root/compile-rejected"
+           exit 1
+         fi
+       else
+         snapshot_collect "$base" "$stage/collector" "$root/artifact.partial"
+       fi
        mv -T "$root/artifact.partial" "$root/artifact"
        exit
      fi

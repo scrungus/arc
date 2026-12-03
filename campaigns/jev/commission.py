@@ -306,6 +306,8 @@ def main():
     parser.add_argument("--continuation-trials", type=int, choices=range(1,13), help="maximum registered trials in a scoped serial continuation (default 1)")
     parser.add_argument("--emergency-max-calls", type=int, help="optional per-tranche planner safety stop")
     parser.add_argument("--role-config", type=Path, help="JSON with independent mastermind and worker model/effort pairs")
+    parser.add_argument("--offer-environment-review", action="store_true", help="offer the registered environment proposal to the serial planner")
+    parser.add_argument("--accepted-source", type=Path, help="campaign-local accepted Git store for the serial CLI arity worker")
     parser.add_argument("--worker-task", choices=["rank-key", "shortlist-patch", "jev-cli-arity"], help="separately admit one offline-evaluated coding artifact")
     parser.add_argument("--enable-worker-task", choices=["rank-key", "shortlist-patch", "jev-cli-arity"],
                         help="allow the mastermind to delegate this fixed task once in this tranche")
@@ -340,6 +342,12 @@ def main():
     if bool(args.async_policy) != bool(args.async_policy_sha256):
         parser.error("async policy and digest required together")
     async_config = None
+    accepted_async = bool(args.accepted_source and args.async_policy)
+    if accepted_async:
+        if args.worker_catalog or args.enable_worker_task:
+            parser.error("accepted async uses the fixed accepted Rust catalog only")
+        from .accepted_async import CATALOG, Progression
+        catalog = dict(CATALOG)
     if args.async_policy:
         if not catalog or not args.worker_only:
             parser.error("async pilot requires --worker-only and --worker-catalog")
@@ -347,6 +355,10 @@ def main():
         async_config = async_workers.policy(args.async_policy, args.async_policy_sha256, catalog)
         if args.emergency_max_calls is not None:
             async_config["planner_calls"] = min(async_config["planner_calls"], args.emergency_max_calls)
+    if args.offer_environment_review and (not args.accepted_source or args.async_policy or args.worker_only):
+        parser.error("environment proposals require a serial mixed accepted-source commission")
+    if args.accepted_source and not accepted_async and (args.enable_worker_task != "jev-cli-arity" or args.worker_catalog or args.async_policy):
+        parser.error("accepted source requires the serial registered CLI arity worker")
     if args.worker_only and not (args.enable_worker_task or catalog):
         parser.error("--worker-only requires --enable-worker-task")
     if args.token_limit_mode and (args.dry_scan or args.worker_task):
@@ -358,7 +370,9 @@ def main():
     if args.worker_task and (args.dry_scan or args.emergency_max_calls is not None):
         parser.error("worker task is a separate single admission")
     names = {r: getattr(args, r + "_backend") for r in ("mastermind", "worker")}
-    if args.async_policy and names["worker"] == "codex-snapshot":
+    if args.accepted_source and names["worker"] != "codex-snapshot":
+        parser.error("accepted source requires --worker-backend codex-snapshot")
+    if args.async_policy and not accepted_async and names["worker"] == "codex-snapshot":
         parser.error("snapshot workers require a serial commission")
     roles = profiles(args.role_config, backend_names=names)
     adapters = {}
@@ -622,7 +636,18 @@ def main():
                 commission["budget_reconciliation"] = commission["budget_reconciliation"].replace(
                     "four planner calls, ", "")
             commission["planner_budget"] = "Planner admission uses the shared campaign token budget."
+        environment_offer = None
+        if args.offer_environment_review:
+            from . import environment_review
+            review_db = stack.enter_context(closing(environment_review.connect(base,args.accepted_source)))
+            environment_offer = environment_review.offer(review_db)
+            if environment_offer:
+                menu[environment_review.ACTION] = environment_offer["objective"]
+                commission["environment_review"] = environment_offer
         def dispatch_selected(key, task_id=None, prediction=None):
+            if environment_offer and key == environment_review.ACTION:
+                result = environment_review.propose(review_db,environment_offer,prediction)
+                return result,result
             if not key.startswith("worker:"):
                 return dispatch(key, base)
             name = key[7:]
@@ -637,14 +662,14 @@ def main():
                 raise DispatchBlocked("token limit reached")
             worker_state = args.state / ("delegated-" + name)
             worker_state.mkdir(mode=0o700)
-            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=name, prediction=prediction, spec=catalog.get(name), catalog_pin=args.worker_catalog_sha256, launch_check=readiness("worker"),
+            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=name, prediction=prediction, spec=catalog.get(name), accepted_directory=args.accepted_source, catalog_pin=args.worker_catalog_sha256, launch_check=readiness("worker"),
                               **({"repair_seed":repair_seed,"original_spec":catalog[catalog[name]["repair"]["original_task"]]}
                                  if name in catalog and "repair" in catalog[name] else {}))
             if result["state"] == "budget exhausted":
                 raise DispatchBlocked("token limit reached")
             artifact = result["artifact"]
             # Only evaluator-controlled metadata enters the mastermind packet.
-            return result, dict(verdict=artifact.get("verdict", "passed"), **{k: artifact[k] for k in ("patch_sha256", "evaluator_sha256", "snapshot_sha256", "catalog_sha256", "task_sha256") if k in artifact}, evaluator=artifact["evaluator"],
+            return result, dict(verdict=artifact.get("verdict", "passed"), **{k: artifact[k] for k in ("patch_sha256", "evaluator_sha256", "snapshot_sha256", "catalog_sha256", "task_sha256", "base", "parent", "candidate", "receipt", "progression") if k in artifact}, evaluator=artifact["evaluator"],
                                 cases=artifact["cases"], operation=result["operation"],
                                 artifact_sha256=digest(encode(artifact)))
 
@@ -661,10 +686,19 @@ def main():
                         launcher.check_slot(slot)
                     checked_slots = True
                 readiness(role)(db, operation)
+            if accepted_async:
+                with campaign_db:
+                    location=str(args.accepted_source.resolve())
+                    campaign_db.execute("CREATE TABLE IF NOT EXISTS accepted_source_store (singleton INTEGER PRIMARY KEY CHECK(singleton=1),directory TEXT NOT NULL)")
+                    campaign_db.execute("INSERT OR IGNORE INTO accepted_source_store VALUES(1,?)",(location,))
+                    if campaign_db.execute("SELECT directory FROM accepted_source_store").fetchone()[0]!=location:
+                        raise ValueError("campaign accepted source changed")
+                commission["accepted_catalog_sha256"]=digest(encode(catalog))
             commission["async_policy_sha256"] = args.async_policy_sha256
             print(json.dumps(async_workers.run(
                 campaign_db, scope_path, args.state, commission, catalog, async_config, roles, limit, plan,
                 launch_check=check_async_launch,
+                progression=Progression(args.accepted_source,campaign_id) if accepted_async else None,
                 compact_recall=args.recall_evidence if args.compact_handoff else None)))
             return
         if args.continuation and scoped_prior and not report.get("pending_worker"):
