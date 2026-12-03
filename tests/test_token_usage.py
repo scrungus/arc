@@ -167,7 +167,7 @@ class TokenAccounting(unittest.TestCase):
             flags=["--continuation",first/"loop.db","--continuation-trials",limit,"--emergency-max-calls",5]
             observed=[]
             def planner(packet, account):
-                self.assertEqual(packet["commission"]["remaining_trial_slots"],limit)
+                self.assertEqual(packet["commission"]["remaining_trial_slots"],limit-len(observed))
                 self.assertIn(f"{limit} serial trials max",packet["commission"]["bounds"])
                 observed.append(list(packet["available"]))
                 key=next(iter(packet["available"]),"stop")

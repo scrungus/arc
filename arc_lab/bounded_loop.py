@@ -119,6 +119,8 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
             turn=turn + 1,
             instructions="Choose the highest-value scientific uncertainty yourself. Choose one available action or stop. If the priority requires unavailable capability, say what and why; stop or choose useful independent work. Explain rejected alternatives and prediction. Return only a JSON object with four string keys: choice, rationale, alternatives, prediction. No tools.",
         )
+        if isinstance(commission,dict) and "remaining_trial_slots" in commission:
+            packet["commission"] = dict(commission, remaining_trial_slots=max_trials-trials_used)
         if token_limit is not None:
             packet["reviews"] = reviews
             packet["instructions"] += (
