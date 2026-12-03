@@ -661,9 +661,22 @@ def main():
                 campaign_db.execute("CREATE TABLE IF NOT EXISTS serial_successors(predecessor TEXT PRIMARY KEY, state TEXT NOT NULL, trials INTEGER NOT NULL)")
                 claim = (str(args.state.resolve()), trial_limit)
                 campaign_db.execute("INSERT OR IGNORE INTO serial_successors VALUES(?,?,?)", (pin,*claim))
-                if campaign_db.execute("SELECT state,trials FROM serial_successors WHERE predecessor=?", (pin,)).fetchone() != claim:
-                    raise ValueError("predecessor already bound to another serial continuation or trial limit")
+                saved = campaign_db.execute("SELECT state,trials FROM serial_successors WHERE predecessor=?", (pin,)).fetchone()
+                if saved != claim:
+                    from .waive_receipt import allows_replacement
+                    if saved[0]==claim[0] or not allows_replacement(campaign_db,Path(saved[0])/"loop.db",args.continuation):
+                        raise ValueError("predecessor already bound to another serial continuation or trial limit")
+                    campaign_db.execute("UPDATE serial_successors SET state=?,trials=? WHERE predecessor=?", (*claim,pin))
         with closing(sqlite3.connect(args.state / "loop.db")) as db, db:
+            # Keep pre-upgrade finished checkpoints replayable with their original
+            # one-trial wording. The loop still verifies the full contract and hashes.
+            if args.continuation and scoped_prior and trial_limit==1 and args.continuation_trials is None and db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='loop_events'").fetchone():
+                finished = db.execute("SELECT payload FROM loop_events WHERE kind='finished'").fetchone()
+                if finished and "trial_limit" not in json.loads(finished[0]):
+                    commission["bounds"] = commission["bounds"].replace("1 serial trials max","two serial experiments max")
+                    commission["budget_reconciliation"] = commission["budget_reconciliation"].replace(
+                        "up to 1 serial trials","one serial experiment")
             print(
                 json.dumps(
                     run(

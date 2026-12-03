@@ -36,6 +36,19 @@ def inspect(meter, interrupted, predecessor):
     return dict(campaign=campaign,operation=op,interrupted=rows[-1][2],checkpoint=pin)
 
 
+def allows_replacement(meter, interrupted, predecessor):
+    """A named waiver can release only its original, never-dispatched successor."""
+    from arc_lab.receipt_waiver import exists
+    if not exists(meter,"receipt_waivers") or not interrupted.is_file():
+        return False
+    with closing(sqlite3.connect(interrupted.resolve().as_uri()+"?mode=ro",uri=True)) as journal:
+        if [k for k, in journal.execute("SELECT kind FROM loop_events ORDER BY id")] != ["start","planner_reserved"]:
+            return False
+    proof=inspect(meter,interrupted,predecessor)
+    return bool(meter.execute("""SELECT 1 FROM receipt_waivers WHERE campaign=:campaign AND operation=:operation
+        AND interrupted=:interrupted AND checkpoint=:checkpoint""",proof).fetchone())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base",type=Path)

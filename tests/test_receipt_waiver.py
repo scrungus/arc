@@ -50,6 +50,9 @@ class ReceiptWaiver(unittest.TestCase):
                 self.assertEqual(state["unknown_attempts"],1)
                 self.assertEqual(state["blocking_unknown_attempts"],0)
                 self.assertIsNone(state["guaranteed_headroom"])
+            from campaigns.jev.waive_receipt import allows_replacement
+            self.assertTrue(allows_replacement(db,broken,prior))
+            self.assertFalse(allows_replacement(db,prior,prior))
             self.assertTrue(t.reserve(db,"next",100))
             with self.assertRaises(RuntimeError): t.reserve(db,"later",100)
             for _ in range(2):
