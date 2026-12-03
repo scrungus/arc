@@ -504,6 +504,16 @@ def main():
             commission["remaining_trial_slots"] = 1
             commission["prior_report"] = report
             commission["prior_report_sha256"] = pin
+            if scoped_prior and any(r["choice"]=="specify_build" for r in report["results"]):
+                for payload, event_pin in prior.execute("SELECT payload,sha FROM loop_events WHERE kind='decision' ORDER BY id DESC"):
+                    if digest(payload)!=event_pin:
+                        raise ValueError("invalid build request provenance")
+                    request=json.loads(payload)["decision"]
+                    if request["choice"]=="specify_build":
+                        commission["build_request_evidence"]=dict(
+                            status="Requested build has no executable worker binding. Select an approved capability or report the missing setup.",
+                            rationale=request["rationale"], prediction=request["prediction"], decision_event_sha256=event_pin)
+                        break
             for experiment in report["results"]:
                 menu.pop(experiment["choice"], None)
             if not scoped_prior and not bootstrap:
@@ -646,6 +656,7 @@ def main():
                         None,
                         dispatch_selected,
                         task_dispatch=dispatch_selected,
+                        worker_catalog=catalog, catalog_pin=args.worker_catalog_sha256,
                         predicted_dispatch=dispatch_selected if catalog or args.enable_worker_task == "jev-cli-arity" else None,
                         token_limit=limit,
                         campaign_db=campaign_db,
