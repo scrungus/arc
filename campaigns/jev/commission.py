@@ -357,7 +357,7 @@ def main():
             async_config["planner_calls"] = min(async_config["planner_calls"], args.emergency_max_calls)
     if args.offer_environment_review and (not args.accepted_source or args.async_policy or args.worker_only):
         parser.error("environment proposals require a serial mixed accepted-source commission")
-    if args.accepted_source and not accepted_async and (args.enable_worker_task != "jev-cli-arity" or args.worker_catalog or args.async_policy):
+    if args.accepted_source and not accepted_async and not (catalog or args.enable_worker_task == "jev-cli-arity"):
         parser.error("accepted source requires the serial registered CLI arity worker")
     if args.worker_only and not (args.enable_worker_task or catalog):
         parser.error("--worker-only requires --enable-worker-task")
@@ -581,7 +581,7 @@ def main():
             )
         repair_seed = None
         if (args.continuation and scoped_prior and catalog and not args.async_policy
-                and names["worker"] == "codex-snapshot"):
+                and names["worker"] == "codex-snapshot" and not args.accepted_source):
             from .candidate_repair import offer
             repair = offer(report,args.continuation.resolve().parent,catalog,args.worker_catalog_sha256,campaign_db)
             if repair:

@@ -90,7 +90,7 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
         if launch_check:
             launch_check(db, operation)
         accepted = None
-        if task == "jev-cli-arity":
+        if task == "jev-cli-arity" or spec is not None:
             from pathlib import Path
             with db:
                 db.execute("BEGIN IMMEDIATE")
@@ -106,11 +106,16 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
         if accepted_directory is not None:
             from . import accepted_arity
             import os
-            if task != "jev-cli-arity" or spec is not None or profile.get("backend") != "codex-snapshot" or not launch_check:
+            from . import accepted_scorer, accepted_field
+            scorer = spec is not None and spec["evaluator"] == accepted_scorer.ID
+            arity = task == "jev-cli-arity" or spec and spec["evaluator"] == task_catalog.ARITY
+            field = spec is not None and spec["evaluator"] == task_catalog.FIELD
+            if not (arity or scorer or field) or spec and "repair" in spec or profile.get("backend") != "codex-snapshot" or not launch_check:
                 raise ValueError("accepted-source profile requires scoped CLI arity admission")
             campaign = db.execute("SELECT campaign_id FROM campaign_scope WHERE singleton=1").fetchone()[0]
             accepted, seed, dependencies = accepted_arity.prepare(accepted_directory, os.environ["ARC_JEV_PRODUCT_REPO"],
-                                                    campaign, task_id or operation, packet)
+                                                    campaign, task_id or operation, packet, grader_pin=accepted_scorer.verify(spec) if scorer else
+                                                    product_worker.sha(Path(accepted_field.__file__).read_bytes()+spec["evaluator_sha256"].encode()+spec["field"].encode()) if field else None, path=packet["path"])
         if not token_usage.reserve(db, operation, limit, profile=profile,task_id=task_id,
                 **({"repair": (spec["repair"]["original_worker"], product_worker.sha(json.dumps(spec["repair"],sort_keys=True).encode()))}
                    if spec and "repair" in spec else {})):
@@ -140,7 +145,9 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
                     if spec and "repair" in spec:
                         answer = candidate_repair.grade_answer(answer, spec["repair"])
                     if accepted is not None:
-                        artifact = accepted_arity.evaluate(accepted, task_id or operation, answer)
+                        artifact = (accepted_scorer.evaluate(accepted, task_id or operation, answer, spec) if scorer
+                                    else accepted_field.evaluate(accepted, task_id or operation, answer, spec) if field
+                                    else accepted_arity.evaluate(accepted, task_id or operation, answer))
                     else:
                         artifact = task_catalog.evaluate(answer, state, original_spec or spec) if spec else product_worker.evaluate(answer, state)
                     artifact.update(provenance)
@@ -150,7 +157,7 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
                     from arc_lab.bounded_loop import WorkerRejected, digest
                     reason = str(exc)
                     if reason not in ("outside registered product source", "invalid Rust argument guard", "invalid Rust field filter",
-                                      "independent acceptance rejected"):
+                                      "independent acceptance rejected", "invalid scorer edit", "outside registered field grammar"):
                         raise
                     record(dict(state="failed", reason=reason, task_id=task_id, operation=operation))
                     raise WorkerRejected(operation, receipt["output_sha"], digest(path.read_bytes()), reason) from None

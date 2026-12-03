@@ -2,7 +2,7 @@
 set -eu
 umask 077
 export ARC_TEST_SCENARIO=${1:-serial}
-[[ $ARC_TEST_SCENARIO = serial || $ARC_TEST_SCENARIO = async ]]
+[[ $ARC_TEST_SCENARIO = serial || $ARC_TEST_SCENARIO = async || $ARC_TEST_SCENARIO = catalog ]]
 cd "$(dirname "$0")/../runner"
 export PYTHONPATH="$(pwd)/.." PYTHONDONTWRITEBYTECODE=1
 export PATH="$HOME/.local/bin:$PATH"
@@ -183,7 +183,16 @@ with patch.object(launcher,"WRAPPER",st/"wrapper"),patch.object(commission,"brie
  for idx in range(2):
   state=st/str(idx)
   argv=["commission",str(st),str(state),"--mastermind-backend","fixture","--worker-backend","codex-snapshot","--enable-worker-task","jev-cli-arity","--worker-only","--accepted-source",str(st/"accepted"),"--token-limit","500","--role-config",str(config)]
-  journal=state/"delegated-jev-cli-arity"/"worker.jsonl"
+  task="jev-cli-arity"
+  if os.environ["ARC_TEST_SCENARIO"]=="catalog":
+   from campaigns.jev import task_catalog
+   task="job-cli-arity"
+   spec=dict(id=task,objective=task_catalog.ARITY_OBJECTIVE,repository="scrungus/jev-engine",revision=product_worker.REV,allowed_paths=[product_worker.PATH],evaluator=task_catalog.ARITY,evaluator_sha256=task_catalog.PINS["product_worker.py"])
+   manifest=st/"catalog.json"
+   manifest.write_text(json.dumps(dict(version=1,tasks=[spec])))
+   at=argv.index("--enable-worker-task")
+   argv[at:at+2]=["--worker-catalog",str(manifest),"--worker-catalog-sha256",digest(manifest.read_bytes())]
+  journal=state/("delegated-"+task)/"worker.jsonl"
   try:
    with patch.object(sys,"argv",argv),contextlib.redirect_stdout(io.StringIO()):
     commission.main()

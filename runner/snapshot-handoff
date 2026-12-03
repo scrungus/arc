@@ -64,7 +64,10 @@ tree_collect() {
   (ulimit -f 12288; podman run --pull=never --name "$name-reader" --network none --read-only --user 65532:65532 \
     --cap-drop ALL --security-opt no-new-privileges -v "$name-work:/work:ro" "$base" \
     sh -ec 'cd /work; test "$(ls -A)" = snapshot; cd snapshot; tar cf - .' >"$root/tree.after")
-  PYTHONPATH="$src/.." python3 -m arc_lab.tree_artifact "$root/tree.tar" "$root/tree.after" src/main.rs >"$root/artifact.partial"
+  local path=src/main.rs
+  if [[ -f $root/tree-path ]]; then path=$(cat "$root/tree-path"); fi
+  [[ $path = src/main.rs || $path = src/lib.rs ]] || return 1
+  PYTHONPATH="$src/.." python3 -m arc_lab.tree_artifact "$root/tree.tar" "$root/tree.after" "$path" >"$root/artifact.partial"
 }
 
 tree_check() {

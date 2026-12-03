@@ -30,7 +30,7 @@ def evaluator_pin(forbid_unsafe):
         image=product.IMAGE,vendor=product.VENDOR,policy="crate-lint" if forbid_unsafe else "arity"))
 
 
-def prepare(directory, repository, campaign, job, packet, resolves=None, forbid_unsafe=False):
+def prepare(directory, repository, campaign, job, packet, resolves=None, forbid_unsafe=False, grader_pin=None, path=product.PATH):
     if not job or product.sha(Path(product.__file__).read_bytes()) != PIN:
         raise ValueError("missing admission or changed evaluator")
     store = AcceptedTip(Path(directory) / campaign, repository, product.REV)
@@ -45,8 +45,10 @@ def prepare(directory, repository, campaign, job, packet, resolves=None, forbid_
         raise ValueError("approved environment is unsupported by this launcher")
     if environment_pin == feedback:
         packet["worker_check"] = "Use the no-argument cargo_check tool up to twice before submission. It reports rustc error codes and source lines."
-    grader_pin = evaluator_pin(forbid_unsafe)
-    row = store.admit(job, [product.PATH], grader_pin, resolves=resolves)
+    grader_pin = grader_pin or evaluator_pin(forbid_unsafe)
+    if path not in ("src/main.rs", "src/lib.rs"):
+        raise ValueError("unregistered Rust path")
+    row = store.admit(job, [path], grader_pin, resolves=resolves)
     if resolves:
         conflict = store.job(resolves)
         prior_blob = json.loads(conflict["patch"])[product.PATH]
@@ -58,12 +60,12 @@ def prepare(directory, repository, campaign, job, packet, resolves=None, forbid_
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp) / "snapshot"
         store.checkout(job, tree)
-        source = (tree/product.PATH).read_bytes()
+        source = (tree/path).read_bytes()
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w") as archive:
             archive.add(tree, arcname=".")
         packet.update(environment_revision=environment_pin, pre_submission_check="offline locked cargo check", source=source.decode(), base_sha256=product.sha(source), revision=row["base"],
-                      instructions="Return JSON with path,base_sha256,source (complete replacement for src/main.rs). "+packet["task"])
+                      instructions=f"Return JSON with path,base_sha256,source (complete replacement for {path}). "+packet.get("instructions", packet["task"]))
         dependencies = io.BytesIO()
         with tarfile.open(fileobj=dependencies, mode="w") as archive:
             for name, data in product.vendor_files().items():
