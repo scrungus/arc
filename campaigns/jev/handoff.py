@@ -13,7 +13,7 @@ PROTECTED = set("""bounds budget_reconciliation planner_budget remaining_trial_s
 product_objective product_priority_review architecture_clarification completed_choices
 worker_catalog_sha256 pending_tasks role_profiles enabled_worker_task current_product_state verified_product_update
 backend_observation_scope worker_checkpoint_sha256 research_checkpoint_sha256""".split())
-HISTORY = set("""prior_commission december_commission prior_report prior_second_report
+HISTORY = set("""build_request_evidence prior_commission december_commission prior_report prior_second_report
 research_context research_checkpoint_report prior_report_sha256 prior_second_report_sha256""".split())
 SNAPSHOT = set("""independent_rebuild packaged_fault_evidence verified_engine_development_evidence
 verified_backend_observation""".split())
@@ -118,6 +118,8 @@ def compact(packet, recall=()):
               "state":facts,"history":snapshot,"delta":delta,
               "available":packet["available"],"instructions":packet["instructions"],
               "turn":packet["turn"],"reviews":packet.get("reviews",[])}
+    if c.get("build_request_evidence"):
+        result["build_request_as_evidence"] = c["build_request_evidence"]
     if set(packet)-{"commission","available","instructions","turn","reviews","results"}:
         raise ValueError("unmapped decision packet fields")
     result["instructions"] += (" To retrieve an indexed aggregate choose "

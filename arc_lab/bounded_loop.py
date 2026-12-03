@@ -30,7 +30,7 @@ def digest(data):
 
 def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         token_limit=None, observe_planner=None, campaign_db=None, campaign_id=None,
-        emergency_max_calls=None, task_dispatch=None, predicted_dispatch=None, launch_check=None, prepare_packet=None, checkpoint_packet=None, lookup=None, attach_lookup=None):
+        emergency_max_calls=None, task_dispatch=None, predicted_dispatch=None, launch_check=None, prepare_packet=None, checkpoint_packet=None, lookup=None, attach_lookup=None, worker_catalog=None, catalog_pin=None):
     if not 1 <= max_calls <= 4 or not 0 <= max_trials <= 12:
         raise ValueError("invalid tranche limits")
     if emergency_max_calls is not None and emergency_max_calls < 1:
@@ -48,6 +48,9 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         )
         db.commit()
 
+    from . import pending_worker
+    origin = commission.get("prior_report", {}) if isinstance(commission,dict) else {}
+    queued = None
     with db:
         db.execute("BEGIN IMMEDIATE")
         history = list(db.execute("SELECT kind,payload,sha FROM loop_events ORDER BY id"))
@@ -60,11 +63,32 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
             if json.loads(history[0][1]).get("campaign_id") != campaign_id:
                 raise ValueError("campaign accounting scope mismatch")
             if history[-1][0] == "finished":
-                return json.loads(history[-1][1])
-            raise RuntimeError("incomplete prior run; reconcile before further admission")
-        token_usage.initialize(usage_db)
-        start = time.time()
-        record("start", dict(commission=commission, menu=menu, start=start, token_limit=token_limit, campaign_id=campaign_id))
+                saved = json.loads(history[-1][1])
+                if "pending_worker" not in saved:
+                    return saved
+                origin = saved
+            elif history[-1][0]=="decision" and campaign_db is not None and token_usage.receipt_waiver.exists(campaign_db,"catalog_handoffs"):
+                operations = [json.loads(blob)["operation"] for kind,blob,_ in history if kind=="planner_reserved"]
+                row = campaign_db.execute("SELECT origin FROM catalog_handoffs WHERE task=?", (operations[-1],)).fetchone() if operations else None
+                if not row:
+                    raise RuntimeError("incomplete prior run; reconcile before further admission")
+                origin = json.loads(row[0])
+            elif not (len(history)==1 and "pending_worker" in origin):
+                raise RuntimeError("incomplete prior run; reconcile before further admission")
+        else:
+            token_usage.initialize(usage_db)
+            start = time.time()
+            record("start", dict(commission=commission, menu=menu, start=start, token_limit=token_limit, campaign_id=campaign_id))
+    if "pending_worker" in origin:
+        completed = pending_worker.resume(usage_db,origin,campaign_id,worker_catalog or {},catalog_pin,
+                                           menu,token_limit,predicted_dispatch,commission.get("role_profiles",{}).get("worker"))
+        with db:
+            db.execute("UPDATE loop_events SET kind='handoff' WHERE kind='finished'")
+            record("finished",completed)
+        return completed
+    if campaign_db is not None and token_usage.receipt_waiver.exists(campaign_db,"catalog_handoffs") and campaign_db.execute(
+        "SELECT 1 FROM catalog_handoffs WHERE phase IN ('queued','claimed')").fetchone():
+        raise RuntimeError("resume the pending worker checkpoint before a new planner admission")
     results = []
     decision = None
     calls = 0
@@ -184,6 +208,13 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         if token_limit is not None and token_usage.summary(usage_db)["known_tokens"] >= token_limit:
             state="token limit reached"
             break
+        if (accounted and worker_catalog and key.startswith("worker:") and key[7:] in worker_catalog
+                and emergency_max_calls is not None and calls == emergency_max_calls):
+            queued = dict(task=operation, choice=key, spec=worker_catalog[key[7:]], catalog_sha256=catalog_pin,
+                          worker_profile=commission.get("role_profiles",{}).get("worker"),
+                          prediction=decision["prediction"], decision_sha256=digest(encode(decision)))
+            state="authorized worker pending"
+            break
         task_id=operation if soft else None
         if soft and not limit_policy.begin(usage_db,task_id,key,reason,token_limit):
             state="Codex usage unknown" if not accounted else "token limit reached"
@@ -229,6 +260,8 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         elapsed_s=round(time.time() - start, 2),
         state=state,
     )
+    if queued:
+        report["pending_worker"] = queued
     if checkpoint_packet and decision_packet is not None:
         report["compact_state"] = checkpoint_packet(decision_packet, results, commission)
     if "research_context" in commission:
@@ -243,6 +276,8 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
             report["token_metering"] = {"begins_after_report": origin,
                                         "historical_tokens_included": False}
         with campaign_db:
+            if queued:
+                pending_worker.save(campaign_db,report)
             campaign_db.execute("INSERT OR IGNORE INTO campaign_reports VALUES(?)",
                                 (digest(encode(report)),))
     record("finished", report)

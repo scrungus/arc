@@ -217,3 +217,9 @@ python3 -m campaigns.jev.waive_receipt "$base" "$interrupted/loop.db" "$previous
 ```
 
 This takes the commission writer lock, verifies the journal hashes and predecessor registration, and records the exception once. Continue in a fresh tranche from the completed predecessor. The interrupted journal stays incomplete. A different unknown receipt blocks again. The original campaign and role limits still apply. The additional limit caps admissions against measured usage at acknowledgment plus the allowance. A call can cross that threshold before usage arrives. While any receipt remains unknown, exact total usage and guaranteed remaining headroom are unknown. A late verified receipt counts once, including against the measured ceiling. Historical waivers stay visible.
+
+### Resuming a catalog worker after the planner ceiling
+
+When a serial metered planner selects an enabled catalog worker on its last allowed call, ARC checkpoints the selection before starting the worker. The report includes the task ID, exact task manifest, catalog digest, prediction and decision digest. Resume the same commission or launch a fresh compact continuation from its completed checkpoint with the same worker approval. ARC dispatches the worker first, runs its registered evaluator and produces a checkpoint without another planner call. Use that checkpoint for subsequent planning.
+
+If approval, budget or receipt checks fail, the worker stays queued. A crash after the exclusive dispatch claim requires reconciliation. ARC never retries an ambiguous worker. A recorded outcome is reusable from either continuation without another charge or evaluation. A product build request recorded through `specify_build` is research evidence. The compact handoff surfaces the requested behavior and missing executable binding for the next planner.
