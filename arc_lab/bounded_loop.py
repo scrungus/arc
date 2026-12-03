@@ -14,6 +14,12 @@ class DispatchBlocked(Exception):
     """A separately metered dispatch was denied before launch."""
 
 
+class WorkerRejected(ValueError):
+    def __init__(self, worker, output_sha, journal_sha, reason):
+        super().__init__(reason)
+        self.audit = (worker, output_sha, journal_sha, reason)
+
+
 def encode(obj):
     return json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()
 
@@ -156,6 +162,13 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
                 raw, summary = predicted_dispatch(key, task_id, decision["prediction"])
             else:
                 raw, summary = task_dispatch(key,task_id) if soft and task_dispatch else dispatch(key)
+        except WorkerRejected as exc:
+            if soft:
+                limit_policy.reject_worker(usage_db, task_id, key, *exc.audit)
+            record("worker_failed", dict(task_id=task_id or operation, worker=exc.audit[0],
+                                         output_sha=exc.audit[1], journal_sha=exc.audit[2], reason=exc.audit[3]))
+            state = "worker artifact rejected"
+            break
         except DispatchBlocked as exc:
             state = str(exc)
             record("dispatch_blocked", dict(choice=key, reason=state))

@@ -61,7 +61,7 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
             raise ValueError("registered evaluator changed")
     if task == "jev-cli-arity":
         from pathlib import Path
-        if product_worker.sha(Path(product_worker.__file__).read_bytes()) != "a11201f1dc8eb886f518e59027e19875bb18c590dac05a894a00cd02343a49f9":
+        if product_worker.sha(Path(product_worker.__file__).read_bytes()) != "23f2c3fc0b6ab7d0cab741af0b790c0c5af113435988b584ccf9774d28b8cd03":
             raise ValueError("registered product evaluator changed")
         packet = product_worker.packet(prediction)
     else:
@@ -92,11 +92,24 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
             if not account(receipt):
                 raise ValueError("unknown worker usage")
             if task == "jev-cli-arity":
-                artifact = product_worker.evaluate(answer, state)
+                try:
+                    artifact = product_worker.evaluate(answer, state)
+                    if artifact["verdict"] != "passed":
+                        raise ValueError("independent acceptance rejected")
+                except ValueError as exc:
+                    from arc_lab.bounded_loop import WorkerRejected, digest
+                    reason = str(exc)
+                    if reason not in ("outside registered product source", "invalid Rust argument guard",
+                                      "independent acceptance rejected"):
+                        raise
+                    record(dict(state="failed", reason=reason, task_id=task_id, operation=operation))
+                    raise WorkerRejected(operation, receipt["output_sha"], digest(path.read_bytes()), reason) from None
             else:
                 artifact = evaluate(answer) if task == "rank-key" else shortlist_patch.evaluate(answer, state)
         except Exception as exc:
-            record({"state": "failed", "reason": type(exc).__name__})
+            from arc_lab.bounded_loop import WorkerRejected
+            if not isinstance(exc, WorkerRejected):
+                record({"state": "failed", "reason": type(exc).__name__})
             raise
         result = dict(
             state="completed", artifact=artifact, operation=operation, **profile

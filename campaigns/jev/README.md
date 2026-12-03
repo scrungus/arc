@@ -246,3 +246,12 @@ network, host mounts or runtime socket and 2 CPUs, 2 GiB memory and a
 180-second deadline per build. The controller needs access to the operator's
 container runtime. The offline transport test uses `ARC_RUN_PRODUCT_FIXTURE=1`
 with the same three environment variables and the pinned CLI on PATH.
+
+A settled product artifact that fails the registered Rust admission or acceptance
+gate ends its tranche as `worker artifact rejected`. The audit links the task
+ID, worker operation, output and journal digests. Failed work has no promoted
+evidence or interpretation allowance. Unknown usage still blocks admission.
+For the legacy `metered-42-worker` validation failure only, use
+`python -m campaigns.jev.recover_worker "$CAMPAIGN" --journal-sha256 "$VERIFIED_DIGEST"`.
+The command verifies both locks, runner termination, journal, task linkage and
+settled receipts. Replaying the same recovery makes no provider call.

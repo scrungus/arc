@@ -50,6 +50,7 @@ def packet(prediction):
     return dict(task="Add a Rust argument-count guard as the first statement of main. Require exactly one database argument before opening it.",
                 expected_outcome=prediction, repository="scrungus/jev-engine", revision=REV,
                 path=PATH, source=source.decode(), base_sha256=sha(source),
+                guard_fullmatch=GUARD.pattern, formatting="No indentation, trailing newline, backticks or Markdown. MESSAGE contains only letters, digits, space, colon, dot, underscore or hyphen. One ASCII space at each space in the grammar. Return actual Rust quotes in the decoded string.",
                 response="Return JSON with exactly path, base_sha256 and guard. Use a single line: if std::env::args().count() OP INTEGER { return Err(\"MESSAGE\".into()); }")
 
 
