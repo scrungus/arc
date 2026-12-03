@@ -19,6 +19,7 @@ from .fixture_inference import Fixture
 from arc_lab.inference import Failure, invoke, request_for, validate
 from arc_lab.codex_inference import Codex
 from arc_lab.bounded_loop import DispatchBlocked, run, encode, digest
+from arc_lab.receipt_waiver import blocks
 from arc_lab.token_usage import campaign_scope
 from arc_lab.role_profiles import selection, profiles
 from .direction import profile, winnow, replay
@@ -601,9 +602,9 @@ def main():
             from .worker_task import rank_key
             from arc_lab.token_usage import summary
             usage = summary(campaign_db)
-            if usage["unknown_attempts"]:
+            if blocks(usage):
                 raise DispatchBlocked("Codex usage unknown")
-            if usage["known_tokens"] >= limit:
+            if usage["known_tokens"] >= min(limit,usage.get("measured_admission_ceiling",limit)):
                 raise DispatchBlocked("token limit reached")
             worker_state = args.state / ("delegated-" + name)
             worker_state.mkdir(mode=0o700)
