@@ -2,12 +2,41 @@
 # Production login stays disabled unless every required boundary passes.
 set -eu
 mode=${1:-probe}
-case "$mode" in probe|device-login|smoke) ;; *) exit 2 ;; esac
+slot=
+shared=
+case "$mode" in
+ shared-plan) shared=1; shift; mode=plan; set -- plan "$@";;
+ slot-ready|slot-plan|slot-device-login)
+    test "$#" -ge 2 || exit 2
+    source "$(dirname "$0")/profile-slot.sh"
+    slot_init "$2"
+    shift 2
+    mode=${mode#slot-}
+    set -- "$mode" "$@"
+    if [[ "$mode" != plan && "$#" != 1 ]]; then exit 2; fi
+    slot_acquire
+    trap 'rc=$?; trap - EXIT; slot_finish "$rc"; exit $?' EXIT
+    trap 'exit 143' TERM HUP
+    trap 'exit 130' INT
+    test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+    if [[ "$mode" = ready ]]; then slot_status; exit; fi
+    if [[ "$mode" = plan ]]; then slot_status; fi
+    ;;
+esac
+if [ "$#" -gt 1 ]; then
+  # Only these two exec settings may cross the wrapper boundary.
+  [[ "$mode" == plan && "$#" == 5 && "$2" == --model && "$3" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$ && "$4" == -c ]] || exit 2
+  effort_pattern='^model_reasoning_effort="(none|minimal|low|medium|high|xhigh|max|ultra)"$'
+  [[ "$5" =~ $effort_pattern ]] || exit 2
+fi
+case "$mode" in check-launcher|probe|device-login|smoke|plan) ;; *) exit 2 ;; esac
 umask 077
 src=$(cd "$(dirname "$0")" && pwd)
-bin=$(command -v codex)
+bin="$HOME/.local/bin/codex"
+test -f "$bin" && test -x "$bin" || exit 1
 pin=fd23df981d9e8453e0ce40dd40017ea0d171bc46d78e47dde3ce793ee31d9d63
 test "$(sha256sum "$bin" | cut -d' ' -f1)" = "$pin" || { echo 'unreviewed Codex binary'; exit 1; }
+if [ "$mode" = check-launcher ]; then exit 0; fi
 test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
 stage=$(mktemp -d)
 name=arc-check-$(cat /proc/sys/kernel/random/uuid)
@@ -26,12 +55,14 @@ cleanup(){
    if podman image exists "$image"; then podman rmi "$image" >/dev/null || rc=1; fi
  done
  rm -rf "$stage"
+ if [[ -n "$slot" ]]; then slot_finish "$rc"; rc=$?; fi
  exit "$rc"
 }
 trap cleanup EXIT
 echo '{}' > "$stage/anonymous"
 for image in "$base" "$curlimg"; do
  if ! podman image exists "$image"; then
+   if [[ -n "$slot$shared" ]]; then echo "stage missing pinned launcher image first" >&2; exit 1; fi
    created+=("$image")
    timeout 75 podman pull -q --authfile "$stage/anonymous" "$image" >/dev/null
  fi
@@ -113,19 +144,28 @@ if ! "${run[@]}" "${fixture[@]}" "localhost/$name-cli" "${restrictions[@]}" sand
 fi
 echo 'Codex sandbox hid the synthetic profile marker'
 if [ "$mode" != probe ]; then
- test -t 0 && test -t 1 || { echo 'private interactive terminal required'; exit 1; }
- volume=arc-codex-device-v1
+ [ "$mode" = plan ] || { test -t 0 && test -t 1; } || { echo 'private interactive terminal required'; exit 1; }
+ if [[ -z "$slot" ]]; then volume=arc-codex-device-v1;
+ elif [[ "$mode" = device-login ]] && podman volume exists "$volume"; then echo "enrollment requires a new empty slot" >&2; exit 1; fi
  if ! podman volume exists "$volume"; then
    test "$mode" = device-login || { echo "device login required"; exit 1; }
-   podman volume create --label purpose=arc-codex-device-v1 "$volume" >/dev/null
+   podman volume create --label "purpose=$volume" "$volume" >/dev/null
  fi
- test "$(podman volume inspect "$volume" --format '{{index .Labels "purpose"}}')" = arc-codex-device-v1
- auth=("${run[@]}" --volume "$volume:/profile:U,nocopy" --tmpfs /work:rw,mode=1777 --env "HTTPS_PROXY=$proxy")
+ test "$(podman volume inspect "$volume" --format '{{index .Labels "purpose"}}')" = "$volume"
+ profile_mount="$volume:/profile:U,nocopy"
+ # The existing dedicated login already has the pinned CLI UID. Parallel callers
+ # must not recursively change shared ownership on container start.
+ if [[ -n "$shared" ]]; then profile_mount="$volume:/profile:rw,nocopy"; fi
+ auth=("${run[@]}" --volume "$profile_mount" --tmpfs /work:rw,mode=1777 --env "HTTPS_PROXY=$proxy")
  if [ "$mode" = device-login ]; then
    timeout 16m "${auth[@]}" -it "localhost/$name-cli" -c 'forced_login_method="chatgpt"' login --device-auth
  else
    status=$("${auth[@]}" "localhost/$name-cli" login status 2>&1)
    grep -Eqi '^Logged in (using|with) ChatGPT$' <<<"$status" || exit 1
+   if [ "$mode" = plan ]; then
+     timeout 90 "${auth[@]}" -i "localhost/$name-cli" "${restrictions[@]}" -c 'default_permissions="arc"' -c 'forced_login_method="chatgpt"' -c 'model_provider="openai"' exec "${@:2}" --json --ephemeral --ignore-rules --ignore-user-config --skip-git-repo-check -
+     exit
+   fi
    timeout 60 "${auth[@]}" "localhost/$name-cli" "${restrictions[@]}" -c 'default_permissions="arc"' \
      -c 'forced_login_method="chatgpt"' -c 'model_provider="openai"' exec --ephemeral \
      --ignore-rules --ignore-user-config --skip-git-repo-check 'Reply only with ARC_OK.' >"$stage/receipt"
