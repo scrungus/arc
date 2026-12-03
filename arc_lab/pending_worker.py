@@ -54,6 +54,7 @@ def resume(db, origin, campaign, catalog, catalog_pin, menu, limit, dispatch, wo
         raise RuntimeError("worker admission denied after claim")
     report = dict(origin)
     del report["pending_worker"]
+    report["trials_used"] = origin.get("trials_used",len(origin["results"])) + 1
     report.update(resumed_worker=task, resumed_from=digest(blob), resume_planner_calls=0)
     raw = None
     try:

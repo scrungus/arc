@@ -157,6 +157,30 @@ class TokenAccounting(unittest.TestCase):
         self.assertEqual(separate["state"], "emergency call limit reached")
         self.assertNotEqual(separate["campaign_id"], report["campaign_id"])
 
+    def test_serial_trial_budget_and_replay(self):
+        def choose(key, thread):
+            return dict(choice=key,rationale="request details",alternatives="stop",prediction="expected outcome"), {"thread":thread,"usage":usage()}
+        first=self.root/"seed"
+        self.commission_run(self.root,first,["--token-limit",2000],lambda *_:choose("stop","seed"))
+        for i,limit in enumerate((1,3)):
+            state=self.root/f"trial{i}"
+            flags=["--continuation",first/"loop.db","--continuation-trials",limit,"--emergency-max-calls",5]
+            observed=[]
+            def planner(packet, account):
+                self.assertEqual(packet["commission"]["remaining_trial_slots"],limit)
+                self.assertIn(f"{limit} serial trials max",packet["commission"]["bounds"])
+                observed.append(list(packet["available"]))
+                key=next(iter(packet["available"]),"stop")
+                return choose(key,f"{i}-{len(observed)}")
+            with patch.object(commission,"dispatch",return_value=({"raw":1},{"count":1})):
+                report=self.commission_run(self.root,state,flags,planner)
+            self.assertEqual((report["trial_limit"],report["experiments"]),(limit,limit))
+            self.assertEqual(observed[-1],[])
+            self.assertEqual(self.commission_run(self.root,state,flags,None),report)
+            with self.assertRaisesRegex(ValueError,"predecessor already bound"):
+                self.commission_run(self.root,self.root/f"fork{i}",flags,None)
+            first=state
+
     def test_unresolved_receipt_blocks_next_directory(self):
         first = self.root / "first"
         def unknown(packet, account):

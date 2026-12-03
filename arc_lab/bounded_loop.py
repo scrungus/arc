@@ -30,7 +30,7 @@ def digest(data):
 
 def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         token_limit=None, observe_planner=None, campaign_db=None, campaign_id=None,
-        emergency_max_calls=None, task_dispatch=None, predicted_dispatch=None, launch_check=None, prepare_packet=None, checkpoint_packet=None, lookup=None, attach_lookup=None, worker_catalog=None, catalog_pin=None):
+        emergency_max_calls=None, task_dispatch=None, predicted_dispatch=None, launch_check=None, prepare_packet=None, checkpoint_packet=None, lookup=None, attach_lookup=None, worker_catalog=None, catalog_pin=None, note_choices=()):
     if not 1 <= max_calls <= 4 or not 0 <= max_trials <= 12:
         raise ValueError("invalid tranche limits")
     if emergency_max_calls is not None and emergency_max_calls < 1:
@@ -90,6 +90,7 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         "SELECT 1 FROM catalog_handoffs WHERE phase IN ('queued','claimed')").fetchone():
         raise RuntimeError("resume the pending worker checkpoint before a new planner admission")
     results = []
+    trials_used = 0
     decision = None
     calls = 0
     state = "budget exhausted"
@@ -109,7 +110,7 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         available = {
             k: v for k, v in menu.items() if k not in [r["choice"] for r in results]
         }
-        if len(results) >= max_trials:
+        if trials_used >= max_trials:
             available = {}
         packet = dict(
             commission=commission,
@@ -220,6 +221,7 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         if soft and not limit_policy.begin(usage_db,task_id,key,reason,token_limit):
             state="Codex usage unknown" if not accounted else "token limit reached"
             break
+        trials_used += 1
         record("experiment_reserved", dict(choice=key, turn=turn + 1,task_id=task_id))
         try:
             if predicted_dispatch:
@@ -243,6 +245,9 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         results.append(
             dict(choice=key, summary=summary, evidence_sha256=digest(encode(raw)))
         )
+        if key in note_choices:
+            results[-1]["request_note"] = dict(rationale=decision["rationale"], prediction=decision["prediction"],
+                                               decision_sha256=digest(encode(decision)))
         if soft and limit_policy.verified(usage_db,task_id,results[-1]["evidence_sha256"],token_limit):
             closing_task=task_id
         if not accounted:
@@ -260,6 +265,8 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         codex_usage=token_usage.summary(usage_db),
         token_limit=token_limit,
         experiments=len(results),
+        trial_limit=max_trials,
+        trials_used=trials_used,
         elapsed_s=round(time.time() - start, 2),
         state=state,
     )
