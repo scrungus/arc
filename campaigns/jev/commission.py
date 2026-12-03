@@ -1,0 +1,424 @@
+"""Private, two-decision continuation of the original Jev commission."""
+
+import argparse
+from collections import Counter, defaultdict
+import csv
+import fcntl
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import sqlite3
+import subprocess
+import tempfile
+from arc_lab.bounded_loop import run, encode, digest
+from .direction import profile, winnow, replay
+
+ROOT = Path(__file__).resolve().parents[2]
+ORIGINAL = "535ab8e3159aa8bd16ab6d91fb21a450a28fac4386ae1313765fdba80faa4898"
+FILES = {
+    "corpus.parquet": "243324b35f03d82bd6d98a5f575966876e86cad7ce16e5333a35b1b793dc4f45",
+    "queries.parquet": "1c37956c5dc8b810b60302323c24d1a9e79e26411ba8f5ad9d0888642e2a9034",
+    "train.tsv": "a53f2114831916c096b6c37d9e54da68cef4efdcdbd5ed46533601af972acf1d",
+}
+MENU = {
+    "bm25": "H2/B0: score complete pinned SciFact corpus using BM25 on first 32 numerically ordered train qrel queries; known-relevant recall@1/5/10/50/100. CPU. No model and no scorer-relative oracle.",
+    "composition": "H5: CPU structural count, compare exact pair memoisation vs complete-query caching on 96 novel ordered query compositions from overlapping candidate pools. No latency inference.",
+    **{
+        k: f"H3: actual Winnow CUDA paired cache/direct wall p50/p95 on 96 two-candidate queries with {n} zero-or-partial misses (queries containing misses), same singleton protocol."
+        for k, n in [("rare3", 3), ("rare5", 5), ("rare8", 8)]
+    },
+}
+
+
+def brief(path):
+    original = path.read_bytes()
+    if digest(original) != ORIGINAL:
+        raise ValueError("wrong private original")
+    removed = {3, 19, 154, 156, 158, 159, 166, 233, 234, 241, 248}
+    lines = original.decode().splitlines()
+    lines[173] = lines[173].split(". ", 1)[1]
+    lines[-1] = lines[-1].split(" Begin by")[0]
+    return "\n".join(s for i, s in enumerate(lines, 1) if i not in removed) + "\n"
+
+
+def plan(packet):
+    data = encode(packet)
+    proc = subprocess.run(
+        [ROOT / "runner/preflight", "plan"],
+        input=data,
+        capture_output=True,
+        timeout=350,
+    )
+    if proc.returncode:
+        raise RuntimeError(
+            "isolated planner exit %d: %s"
+            % (proc.returncode, proc.stderr.decode(errors="replace")[-350:])
+        )
+    events = []
+    for line in proc.stdout.splitlines():
+        if line.startswith(b"{"):
+            events.append(json.loads(line))
+    messages = [
+        e["item"]["text"]
+        for e in events
+        if e.get("type") == "item.completed" and e["item"]["type"] == "agent_message"
+    ]
+    if not messages or not any(e.get("type") == "turn.completed" for e in events):
+        raise ValueError("no completed inference")
+    return json.loads(messages[-1]), dict(
+        output_sha=digest(proc.stdout),
+        input_sha=digest(data),
+        usage=next(e.get("usage") for e in events if e.get("type") == "turn.completed"),
+        thread=next(
+            e.get("thread_id") for e in events if e.get("type") == "thread.started"
+        ),
+    )
+
+
+def dataset(root):
+    import duckdb
+
+    for name, pin in FILES.items():
+        if digest((root / name).read_bytes()) != pin:
+            raise ValueError("dataset digest mismatch")
+    con = duckdb.connect()
+
+    def read(name, cols):
+        return con.execute(
+            "SELECT " + cols + " FROM read_parquet(?)", [str(root / name)]
+        ).fetchall()
+
+    docs = read("corpus.parquet", "cast(_id as integer),title || ' ' || text")
+    queries = dict(read("queries.parquet", "cast(_id as integer),text"))
+    gold = defaultdict(set)
+    with (root / "train.tsv").open() as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            if float(row["score"]) > 0:
+                gold[int(row["query-id"])].add(int(row["corpus-id"]))
+    con.close()
+    return docs, queries, gold
+
+
+def bm25_index(docs):
+    tok = lambda text: re.findall(r"[a-z0-9]+", text.lower())
+    tokens = [(i, Counter(tok(t))) for i, t in docs]
+    df = Counter()
+    total = 0
+    for _, c in tokens:
+        df.update(c.keys())
+        total += c.total()
+    n = len(docs)
+    avg = total / n
+
+    def ranked(query):
+        terms = set(tok(query))
+
+        def rank(item):
+            i, c = item
+            norm = 1.2 * (0.25 + 0.75 * c.total() / avg)
+            return (
+                -sum(
+                    math.log1p((n - df[t] + 0.5) / (df[t] + 0.5))
+                    * c[t]
+                    * 2.2
+                    / (c[t] + norm)
+                    for t in sorted(terms)
+                    if c[t]
+                ),
+                i,
+            )
+
+        return [i for i, _ in sorted(tokens, key=rank)[:100]]
+
+    return ranked
+
+
+def lexical(root):
+    docs, queries, gold = dataset(root)
+    n = len(docs)
+    ranked = bm25_index(docs)
+    records = []
+    for q in sorted(gold)[:32]:
+        ranking = ranked(queries[q])
+        records.append(
+            {
+                str(k): len(gold[q].intersection(ranking[:k])) / len(gold[q])
+                for k in (1, 5, 10, 50, 100)
+            }
+        )
+    return dict(dataset=FILES, n_docs=n, rows=records), dict(
+        n_queries=len(records),
+        n_docs=n,
+        macro_known_recall={
+            k: sum(r[k] for r in records) / len(records) for k in records[0]
+        },
+    )
+
+
+def scan_design(docs, queries, gold, *, shared=False):
+    # Label-enriched development pools. Selection never uses either scoring function.
+    by_id = dict(docs)
+
+    def order(label, values):
+        return sorted(
+            values, key=lambda i: (digest(f"scifact-subset-v1/{label}/{i}".encode()), i)
+        )
+
+    pools = []
+    ordered = order("query", gold)
+    selected = ordered[6:12] if shared else ordered[:6]
+    if shared:
+        positives = set.union(*(set(gold[q]) for q in selected))
+        if len(positives) > 24:
+            raise ValueError("fixed corpus too small")
+        common = sorted(
+            [
+                *positives,
+                *order("shared-corpus", by_id.keys() - positives)[
+                    : 24 - len(positives)
+                ],
+            ]
+        )
+    for q in selected:
+        positive = order(f"{q}/positive", gold[q])[0]
+        ids = sorted([positive, *order(f"{q}/distractor", by_id.keys() - gold[q])[:23]])
+        if shared:
+            ids = common
+        if len(ids) != 24:
+            raise ValueError("incomplete candidate pool")
+        lexical_rank = bm25_index([(i, by_id[i]) for i in ids])(queries[q])
+        pools.append(
+            dict(
+                q=q,
+                ids=ids,
+                bm25=lexical_rank,
+                known=sorted(gold[q]),
+                cases=[
+                    {
+                        "state": f"LEFT: {queries[q]}\nRIGHT: {by_id[i]}",
+                        "relation": "is supported by",
+                    }
+                    for i in ids
+                ],
+            )
+        )
+    if len(pools) != 6:
+        raise ValueError("incomplete query sample")
+    return pools
+
+
+def scan_metrics(pools, rows):
+    if len(rows) != 144:
+        raise ValueError("incomplete scan")
+    records = []
+    for j, pool in enumerate(pools):
+        group = rows[j * 24 : (j + 1) * 24]
+        if any(
+            r["model"] != winnow.MODEL
+            or r["state_truncated"] is not False
+            or r.get("routing")
+            or r["usage"]["input_tokens"] <= 0
+            for r in group
+        ):
+            raise ValueError("wrong model or incomplete input")
+        scores = [r["answers"]["r"]["probabilities"]["yes"] for r in group]
+        if not all(math.isfinite(v) and 0 <= v <= 1 for v in scores):
+            raise ValueError("invalid score")
+        oracle = sorted(zip(pool["ids"], scores), key=lambda x: (-x[1], x[0]))
+        top = {i for i, _ in oracle[:3]}
+        known = set(pool["known"])
+        for k in (3, 6, 12, 24):
+            candidates = set(pool["bm25"][:k])
+            records.append(
+                dict(
+                    q=pool["q"],
+                    k=k,
+                    coverage=len(candidates & top) / 3,
+                    recall_all=len(candidates & known) / len(known),
+                    recall_pool=len(candidates & known)
+                    / len(known.intersection(pool["ids"])),
+                )
+            )
+    return {
+        str(k): {
+            metric: sum(r[metric] for r in records if r["k"] == k) / 6
+            for metric in ("coverage", "recall_all", "recall_pool")
+        }
+        for k in (3, 6, 12, 24)
+    }
+
+
+def judged(pools, rows):
+    def dcg(ranking, known):
+        return sum(
+            (i in known) / math.log2(rank + 2) for rank, i in enumerate(ranking[:10])
+        )
+
+    result = defaultdict(list)
+    for j, p in enumerate(pools):
+        known = set(p["known"])
+        ideal = sum(1 / math.log2(i + 2) for i in range(min(10, len(known))))
+        scores = {
+            i: r["answers"]["r"]["probabilities"]["yes"]
+            for i, r in zip(p["ids"], rows[j * 24 : (j + 1) * 24], strict=True)
+        }
+        result["bm25"].append(dcg(p["bm25"], known) / ideal)
+        for depth in (3, 6, 12, 24):
+            rank = sorted(p["bm25"][:depth], key=lambda i: (-scores[i], i))
+            result[str(depth)].append(dcg(rank, known) / ideal)
+    return {k: sum(v) / len(v) for k, v in result.items()}
+
+
+def dispatch(key, base):
+    if key in ("scan", "shared_scan"):
+        pools = scan_design(*dataset(base / "artifacts"), shared=key == "shared_scan")
+        cfg = winnow.contract(base / "winnow-art")
+        raw = profile.execute(
+            base / "winnow-art",
+            winnow=True,
+            scan=[c for pool in pools for c in pool["cases"]],
+        )
+        summary = scan_metrics(pools, raw["rows"])
+        if key == "shared_scan":
+            summary["binary_qrel_ndcg10"] = judged(pools, raw["rows"])
+        return dict(cfg=cfg, pools=pools, raw=raw), summary
+    if key == "bm25":
+        return lexical(base / "artifacts")
+    if key == "composition":
+        trace = [(i % 12, (i // 12 + i) % 12 + 12) for i in range(96)]
+        summary = dict(
+            queries=len(trace),
+            pair_calls=len(set(j for pair in trace for j in pair)),
+            query_cache_pair_calls=2 * len(set(trace)),
+            direct_calls=2 * len(trace),
+        )
+        return dict(trace=trace, summary=summary), summary
+    if key not in ("rare3", "rare5", "rare8"):
+        raise ValueError("unsupported experiment")
+    root = base / "winnow-art"
+    cfg = winnow.contract(root)
+    raw = profile.execute(root, winnow=True, replay=True, scenario=key)
+    return dict(cfg=cfg, raw=raw), replay.summarize(raw, (key,))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("base", type=Path)
+    parser.add_argument("state", type=Path)
+    parser.add_argument("--continuation", type=Path)
+    parser.add_argument("--resume-dec3", action="store_true")
+    parser.add_argument("--dry-scan", action="store_true")
+    args = parser.parse_args()
+    base = args.base.resolve()
+    if args.dry_scan:
+        pools = scan_design(*dataset(base / "artifacts"))
+        cases = [c for p in pools for c in p["cases"]]
+        print(
+            json.dumps(
+                dict(
+                    queries=len(pools),
+                    cases=len(cases),
+                    design_sha256=digest(encode(pools)),
+                    max_input_bytes=max(len(c["state"].encode()) for c in cases),
+                )
+            )
+        )
+        return
+    os.umask(0o077)
+    args.state.mkdir(mode=0o700, exist_ok=True)
+    with (args.state / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        filtered = brief(base / "brief.md")
+        commission = dict(
+            original_sha256=ORIGINAL,
+            filtered_sha256=digest(filtered.encode()),
+            brief=filtered,
+            status="Already provisioned: fixed Winnow E4B Q8_0, Ollaya v0.18.0 and checked adapters. Do not rebuild evaluator/environment or reselect model. CPU exact cache passed false/reopen/version/error checks. Directional dev: Decima 12/36, Laya 19/36, Winnow 35/36 and 11/12 full triples. Cross-encoder CPU/GPU parity on eight development pairs only. Fixed-cache single run on 96 two-candidate queries: direct p50/p95 79.981/82.648ms vs cached .076/42.792ms, 162/192 hits. Unique control direct 79.903/82.632ms vs cache 80.168/82.386ms, zero hits. No retrieval or holdout quality established. H1-H6 remain open at general workload level.",
+            bounds="Sealed holdout, two planner calls, two serial experiments max, 240s worker deadline per GPU job, 1200s total; no purchases, exploration tools, new models or environment setup.",
+        )
+        menu = dict(MENU)
+        if args.continuation:
+            prior = sqlite3.connect(
+                args.continuation.resolve().as_uri() + "?mode=ro", uri=True
+            )
+            blob, pin = prior.execute(
+                "SELECT payload,sha FROM loop_events WHERE kind='finished'"
+            ).fetchone()
+            if (
+                digest(blob) != pin
+                or pin
+                != "367fe6dc52294185fc5e35893dc02d0178375eff3125847a39ed0369fd28b0f7"
+            ):
+                raise ValueError("unverified predecessor")
+            report = json.loads(blob)
+            commission["remaining_trial_slots"] = 1
+            commission["budget_reconciliation"] = (
+                "Count eleven prior activities conservatively, including the failed B2 admission and the one-request CUDA packaging check. Original 12-attempt envelope leaves one dispatch. Second call may interpret and stop. GPU ceilings leave more than one 240-second reservation."
+            )
+            commission["prior_report"] = report
+            commission["prior_report_sha256"] = pin
+            for experiment in report["results"]:
+                menu.pop(experiment["choice"])
+            menu["scan"] = (
+                "H2: exhaustive fixed Winnow score on 6 hash-sampled SciFact training queries and 24 fixed documents each (1 known positive plus 23 hash-sampled non-qrel documents). BM25 uses the same pool. Measure scorer-relative top-3 coverage and known-qrel recall at depths 3/6/12/24. 144 singleton calls, 240s deadline, no fallback/truncation; development only."
+            )
+        if args.resume_dec3:
+            if (
+                not args.continuation
+                or args.state.resolve() != base / "commission-dec3"
+            ):
+                raise ValueError("fixed tranche identity required")
+            prior2 = sqlite3.connect(
+                (base / "commission-tranche-2/loop.db").as_uri() + "?mode=ro", uri=True
+            )
+            report2 = None
+            for kind, b, h in prior2.execute(
+                "SELECT kind,payload,sha FROM loop_events ORDER BY id"
+            ):
+                if digest(b) != h:
+                    raise ValueError("prior ledger mismatch")
+                if (
+                    kind == "finished"
+                    and h
+                    == "6d62c1c816bd7b66cf7d151349fd366175c5ae984ad0f892fa2892456f83d9b1"
+                ):
+                    report2 = json.loads(b)
+            if not report2:
+                raise ValueError("missing verified second report")
+            commission.update(
+                prior_second_report=report2,
+                remaining_trial_slots=3,
+                budget_reconciliation="Previous envelope consumed 12 attempts and 4 live campaign planner calls. Fresh authorized tranche: up to three attempts, four planner calls, serial, 240 GPU seconds per attempt (720s total maximum), 1200 wall seconds. Stop when appropriate.",
+                bounds="Use fixed existing capabilities, no paid inference, new services or access. Holdout remains sealed.",
+                additional_evidence="Six prior pools: BM25 ranks of Winnow top three in scorer order: (1,5,2), (1,2,4), (1,10,20), (1,19,8), (1,6,8), (1,12,8). All six benefit by widening 3 to 12. Uniform 12 retains 16/18. Overlap is not relevance. SciFact document qrels are incomplete evidence-retrieval judgments; evidence can refute as well as support a claim, whereas frozen Winnow question asks support. Treat unjudged as zero only for conventional observed-qrel metrics. These are training pools enriched for known positives.",
+            )
+            menu.pop("scan")
+            menu["shared_scan"] = (
+                "Prior planner's requested fixed-corpus development sweep. Six disjoint hash-selected training queries on the SAME 24 documents including their known positives plus hash-sampled others; compare BM25 and frozen Winnow reranking with binary-qrel nDCG@10 and scorer-relative coverage at 3/6/12/24. 144 fixed calls, no new labels, no holdout."
+            )
+        with sqlite3.connect(args.state / "loop.db") as db:
+            print(
+                json.dumps(
+                    run(
+                        db,
+                        commission,
+                        menu,
+                        plan,
+                        lambda key: dispatch(key, base),
+                        max_trials=3
+                        if args.resume_dec3
+                        else 1
+                        if args.continuation
+                        else 2,
+                        max_calls=4 if args.resume_dec3 else 2,
+                    ),
+                    indent=2,
+                )
+            )
+
+
+if __name__ == "__main__":
+    main()
