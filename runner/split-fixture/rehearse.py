@@ -26,12 +26,12 @@ def checkpoint(root,name,value):
     with target.open("x") as f:
         json.dump(value,f,sort_keys=True);f.flush();os.fsync(f.fileno())
 
-def main(directory,operation):
+def main(directory,operation,discrete=False):
     from uuid import UUID
     if str(UUID(operation))!=operation: raise ValueError("canonical operation required")
     root=directory/operation
     root.mkdir(mode=0o700)  # Existing intent, including ambiguous exit, never relaunches.
-    checkpoint(root,"intent.json",dict(operation=operation,revision=REV,path=PATH,max_actions=2,deadline_seconds=45))
+    checkpoint(root,"intent.json",dict(operation=operation,revision=REV,path=PATH,max_actions=3 if discrete else 2,deadline_seconds=45))
     prefix="arc-split-"+operation
     names=[]; children=[]
     def spawn(role,image,argv,network="none",tmp=()):
@@ -43,11 +43,16 @@ def main(directory,operation):
         proc=subprocess.Popen(args+["--entrypoint",argv[0],image,*argv[1:]],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
         children.append(proc);return proc
     try:
-        issuer=spawn("issuer",PYTHON,["python","-I","-B","-c",(HERE/"issuer.py").read_text()])
-        wk=spawn("worker",PYTHON,["python","-I","-B","-c",(HERE/"worker.py").read_text(),operation],tmp=["/work"])
-        cap=secrets.token_hex(32)
-        send(wk,dict(operation=operation,revision=REV,path=PATH,cap=cap))
-        if recv(wk)!={"ready":True}: raise ValueError("worker admission failed")
+        issuer=spawn("issuer",PYTHON,["python","-I","-B","-c",(HERE/"issuer.py").read_text(), *(["discrete"] if discrete else [])])
+        if recv(issuer)!={"ready":True}: raise ValueError("issuer unavailable")
+        if discrete:
+            from discrete import JobsFixture
+            jobs=JobsFixture(root,operation,checkpoint)
+        else:
+            wk=spawn("worker",PYTHON,["python","-I","-B","-c",(HERE/"worker.py").read_text(),operation],tmp=["/work"])
+            cap=secrets.token_hex(32)
+            send(wk,dict(operation=operation,revision=REV,path=PATH,cap=cap))
+            if recv(wk)!={"ready":True}: raise ValueError("worker admission failed")
         args=["/bin/codex","-a","never"]
         for feat in ("shell_tool","plugins","multi_agent","multi_agent_v2","view_image"):args+=["--disable",feat]
         for setting in ('model_provider="fixture"','model_providers.fixture.name="fixture"',
@@ -58,6 +63,7 @@ def main(directory,operation):
         if recv(server).get("id")!=1: raise ValueError("app-server initialization failed")
         send(server,dict(method="initialized"))
         actions={"arc_fixture_edit":"edit","arc_fixture_check":"check"}
+        if discrete: actions["arc_fixture_repair"]="repair"
         tools=[dict(name=k,description="Fixed synthetic "+v,inputSchema=dict(type="object",properties={},additionalProperties=False)) for k,v in actions.items()]
         send(server,dict(id=2,method="thread/start",params=dict(cwd="/work",model="gpt-6-luna",modelProvider="fixture",allowProviderModelFallback=False,approvalPolicy="never",sandbox="read-only",ephemeral=True,dynamicTools=tools)))
         thread=turn=None; seq=0; seen=set();usage=None
@@ -67,24 +73,42 @@ def main(directory,operation):
             p=m.get("params",{}); method=m.get("method")
             if m.get("id")==2 and "result" in m:
                 thread=m["result"]["thread"]["id"]
-                send(server,dict(id=3,method="turn/start",params=dict(threadId=thread,input=[dict(type="text",text="Run the two registered fixture actions.",text_elements=[])])))
+                send(server,dict(id=3,method="turn/start",params=dict(threadId=thread,input=[dict(type="text",text="Use the registered edit, check the candidate, then repair the reported error." if discrete else "Run the two registered fixture actions.",text_elements=[])])))
             elif m.get("id")==3 and "result" in m: turn=m["result"]["turn"]["id"]
             elif method=="item/tool/call":
-                if p["threadId"]!=thread or p["turnId"]!=turn or p["callId"] in seen or p["arguments"]!={} or p["tool"] not in actions or seq>=2:
+                if p["threadId"]!=thread or p["turnId"]!=turn or p["callId"] in seen or p["arguments"]!={} or p["tool"] not in actions or seq>=len(actions):
                     raise ValueError("unbound tool request")
                 seen.add(p["callId"]); seq+=1
-                send(wk,dict(operation=operation,cap=cap,seq=seq,action=actions[p["tool"]]))
-                reply=recv(wk)
+                if discrete:
+                    reply=jobs.action(seq-1,actions[p["tool"]])
+                else:
+                    send(wk,dict(operation=operation,cap=cap,seq=seq,action=actions[p["tool"]]))
+                    reply=recv(wk)
                 send(server,dict(id=m["id"],result=dict(success=True,contentItems=[dict(type="inputText",text=json.dumps(reply))])))
             elif method=="thread/tokenUsage/updated" and p["threadId"]==thread and p["turnId"]==turn:
                 usage=p["tokenUsage"]["total"]
             elif method=="turn/completed":
-                if p.get("threadId")!=thread or p["turn"]["id"]!=turn or p["turn"]["status"]!="completed" or seq!=2: raise ValueError("incomplete fixture turn: "+str((p["turn"]["status"],seq)))
+                if p.get("threadId")!=thread or p["turn"]["id"]!=turn or p["turn"]["status"]!="completed" or seq!=len(actions): raise ValueError("incomplete fixture turn: "+str((p["turn"]["status"],seq)))
                 break
             elif method and "id" in m: raise ValueError("unregistered server request")
-        if not usage or (usage["inputTokens"],usage["outputTokens"])!=(30,6): raise ValueError("ambiguous fixture usage")
-        if recv(issuer)!={"responses":3,"input":30,"output":6}: raise ValueError("issuer receipt mismatch")
+        if not usage or (usage["inputTokens"],usage["outputTokens"])!=(10*(seq+1),2*(seq+1)): raise ValueError("ambiguous fixture usage")
+        if recv(issuer)!={"responses":seq+1,"input":10*(seq+1),"output":2*(seq+1)}: raise ValueError("issuer receipt mismatch")
         checkpoint(root,"provider.json",dict(operation=operation,thread=thread,turn=turn,usage=usage,synthetic=True))
+        if discrete:
+            # Fresh evaluator operates on the complete submitted one-file snapshot.
+            evaluator=spawn("grader",PYTHON,["python","-I","-B","-c",
+                "import sys,json; src=json.load(sys.stdin); assert set(src)=={'sample.py'}; ns={}; exec(compile(src['sample.py'],'sample.py','exec'),ns); assert type(ns['sample']()) is int and ns['sample']()==2"])
+            send(evaluator,{"sample.py":jobs.candidate})
+            evaluator.stdin.close()
+            if evaluator.wait(timeout=10)!=0: raise ValueError("independent evaluator failed")
+            try: jobs.action(2,"repair")
+            except ValueError: pass
+            else: raise AssertionError("duplicate accepted")
+            result=dict(operation=operation,verdict="passed",candidate_sha256=jobs.rows[-1]["candidate"],
+                        rows=[{k:v for k,v in r.items() if k!="source"} for r in jobs.rows],usage=usage)
+            checkpoint(root,"verdict.json",result)
+            print(json.dumps(result))
+            return
         send(wk,dict(operation=operation,cap=cap,seq=3,action="finish"))
         evidence=recv(wk)
         if wk.wait(timeout=4)!=0 or evidence.pop("source")!="def sample():\n    return 2\n" or evidence["operation"]!=operation: raise ValueError("independent grade failed")
@@ -99,5 +123,6 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("evidence_directory",type=Path)
     parser.add_argument("operation")
+    parser.add_argument("--discrete",action="store_true")
     ns=parser.parse_args()
-    main(ns.evidence_directory,ns.operation)
+    main(ns.evidence_directory,ns.operation,ns.discrete)

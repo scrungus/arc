@@ -23,3 +23,16 @@ For a single namespace RoleBinding, the v1.31.4 RBAC resource-rule matcher accep
 **Rollout decision:** keep attach disabled for the permanent dispatcher. An independent operator could issue a one-use exact-name RoleBinding after observing the generated Pod, then remove the binding and terminate the session at the deadline. This needs a separate trusted issuer; RBAC has no intrinsic TTL, removing the binding alone does not close an upgraded stream, and name-based authorization still lacks peer identity. Do not grant the dispatcher permission to mint Roles or bind itself.
 
 For a persistent worker, prefer reviewing a closed action channel with an independently attested worker identity bound to the admitted Pod UID and operation. An operator-owned issuer must verify that identity before the controller sends source or a capability. Limit both peers to one operation, fixed edit/check messages, sequence numbers, an absolute deadline and terminal closure. The existing private-stdio fixture does not establish remote peer attestation; its initial capability assumes the transport is already private. This option requires a separately reviewed bootstrap, route and revocation/lifetime test. Until then the already supported immutable Job per action is available for discrete work, with a separate resource receipt per Job.
+
+### Rehearse discrete Jobs
+
+With both fixture images already present in rootless Podman, create a private evidence directory and run:
+
+```sh
+mkdir -m 700 discrete-evidence
+python3 runner/split-fixture/rehearse.py discrete-evidence "$(cat /proc/sys/kernel/random/uuid)" --discrete
+```
+
+One protected app-server turn requests three actions through private stdio. The Jobs API double runs each manifest's pinned Python command in a fresh, networkless container. Each request carries the registered base revision, one allowlisted file replacement, and the expected prior digest. The check returns a syntax diagnostic to the scripted Responses peer. The repair receives the same broken candidate checked in the previous Job. A separate container tests the complete submitted fixture. Existing operation intents refuse relaunch, including interrupted attempts; this rehearsal does not automatically recover an interrupted operation.
+
+The synthetic envelope is capped at 2,048 input bytes and 4,096 terminal bytes. Job arguments and terminal logs are visible to authorized namespace readers. This transport is suitable only for the public synthetic fixture pending separate review of private artifact handling. Build caches and other temporary files end with each Job. Startup timings describe the local Podman simulation. Kubernetes scheduling latency, admission of this exact command, and cluster metric sampling require a separate cluster rehearsal.

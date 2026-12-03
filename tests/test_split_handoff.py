@@ -40,3 +40,25 @@ class SplitHandoff(TestCase):
             with patch.object(rehearse.subprocess,"Popen") as start,self.assertRaises(FileExistsError):
                 rehearse.main(Path(d),op)
             start.assert_not_called()
+
+    def test_discrete_frames_refuse_stale_wrong_path_and_oversize(self):
+        import json
+        with patch.dict(sys.modules),patch.object(sys,"path",[str(HERE),*sys.path]):
+            import step
+            from discrete import JobsFixture
+        op=str(uuid4())
+        frame=dict(operation=op,index=0,revision=step.REV,path="sample.py",replacement=None,
+                   prior=step.digest(step.BASE),action="edit")
+        with TemporaryDirectory() as d:
+            for delta in [dict(prior="0"*64),dict(path="other"),dict(action="repair"),
+                          dict(replacement="a"*2049),dict(index=True),dict(extra=0)]:
+                with self.assertRaises(ValueError):
+                    step.run(json.dumps(dict(frame,**delta)),Path(d))
+            jobs=JobsFixture(Path(d),op,rehearse.checkpoint)
+            for verb in ("POST","GET","DELETE"):
+                with self.assertRaises(ValueError):
+                    jobs.request(verb,"/api/v1/namespaces/arc/pods/other/attach")
+            with patch.object(jobs,"create") as create,self.assertRaises(ValueError):
+                jobs.action(1,"check")
+            create.assert_not_called()
+            self.assertEqual(list(Path(d).iterdir()),[])
