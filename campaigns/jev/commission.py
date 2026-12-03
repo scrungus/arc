@@ -337,7 +337,14 @@ def main():
     parser.add_argument("--worker-task", choices=["rank-key"], help="separately admit one offline-evaluated coding artifact")
     parser.add_argument("--enable-worker-task", choices=["rank-key"],
                         help="allow the mastermind to delegate this fixed task once in this tranche")
+    parser.add_argument("--token-limit-mode", choices=["hard","soft"], help="initial mode for a new metered campaign; assert saved mode thereafter")
+    parser.add_argument("--set-token-limit-mode", choices=["hard","soft"],
+                        help="set policy at an idle boundary and exit without launching a tranche")
     args = parser.parse_args()
+    if args.token_limit_mode and (args.dry_scan or args.worker_task):
+        parser.error("initial mode is a commission setting")
+    if args.set_token_limit_mode and (args.token_limit_mode or args.worker_task or args.enable_worker_task or args.resume_dec3 or args.continuation or args.dry_scan or args.role_config or args.emergency_max_calls is not None):
+        parser.error("policy changes are standalone operations")
     if args.enable_worker_task and (args.worker_task or args.dry_scan):
         parser.error("enable delegation only for a commission run")
     if args.worker_task and (args.dry_scan or args.emergency_max_calls is not None):
@@ -363,7 +370,7 @@ def main():
         )
         return
     os.umask(0o077)
-    args.state.mkdir(mode=0o700, exist_ok=True)
+
     with ExitStack() as stack:
         # Serialize all tranches at this research base, including first-time
         # enablement racing a launch that omitted --token-limit.
@@ -374,9 +381,20 @@ def main():
         campaign_db = campaign_id = limit = None
         existing_meter = scope_path.exists()
         bootstrap = False
+        if args.set_token_limit_mode:
+            from arc_lab.limit_policy import configure
+            if not existing_meter:
+                raise ValueError("policy-only change requires an existing campaign meter")
+            meter = stack.enter_context(closing(sqlite3.connect(scope_path.as_uri()+"?mode=rw",uri=True)))
+            row = meter.execute("SELECT campaign_id,token_limit FROM campaign_scope WHERE singleton=1").fetchone()
+            if not row or (args.token_limit is not None and args.token_limit != int(row[1])):
+                raise ValueError("expected limit differs from existing campaign budget")
+            print(json.dumps(dict(campaign_id=row[0], **configure(meter,args.set_token_limit_mode,int(row[1])))))
+            return
         if existing_meter:
             campaign_db = stack.enter_context(closing(sqlite3.connect(scope_path)))
             campaign_id, limit = campaign_scope(campaign_db, args.token_limit)
+        args.state.mkdir(mode=0o700,exist_ok=True)
         lock = stack.enter_context((args.state / "lock").open("a"))
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if args.worker_task:
@@ -512,13 +530,22 @@ def main():
                 campaign_db, args.token_limit,
                 origin=(DEC3_REPORT, state_path) if bootstrap else None,
             )
+        if args.token_limit_mode:
+            from arc_lab import limit_policy
+            if campaign_db is None:
+                raise ValueError("token limit mode requires a metered campaign")
+            if existing_meter:
+                if args.token_limit_mode != limit_policy.mode(campaign_db):
+                    raise ValueError("saved mode differs; use the standalone policy change")
+            else:
+                limit_policy.configure(campaign_db,args.token_limit_mode,limit)
         if limit is not None:
             commission["bounds"] = commission["bounds"].replace("two planner calls, ", "")
             if args.resume_dec3:
                 commission["budget_reconciliation"] = commission["budget_reconciliation"].replace(
                     "four planner calls, ", "")
             commission["planner_budget"] = "Planner admission uses the shared campaign token budget."
-        def dispatch_selected(key):
+        def dispatch_selected(key, task_id=None):
             if key != "worker:rank-key":
                 return dispatch(key, base)
             if args.enable_worker_task != "rank-key" or campaign_db is None or limit is None:
@@ -532,7 +559,7 @@ def main():
                 raise DispatchBlocked("token limit reached")
             worker_state = args.state / "delegated-rank-key"
             worker_state.mkdir(mode=0o700)
-            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan)
+            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id)
             if result["state"] == "budget exhausted":
                 raise DispatchBlocked("token limit reached")
             artifact = result["artifact"]
@@ -550,6 +577,7 @@ def main():
                         menu,
                         None,
                         dispatch_selected,
+                        task_dispatch=dispatch_selected,
                         token_limit=limit,
                         campaign_db=campaign_db,
                         campaign_id=campaign_id,

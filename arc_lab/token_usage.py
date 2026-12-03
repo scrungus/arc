@@ -22,7 +22,7 @@ def summary(db):
     return {"known_tokens": known, "unknown_attempts": unknown}
 
 
-def reserve(db, operation, limit=None, *, resume_thread=None, profile=None):
+def reserve(db, operation, limit=None, *, resume_thread=None, profile=None, task_id=None, closing=False):
     """Commit admission before starting a process. Each retry needs a new operation."""
     if limit is not None and (type(limit) is not int or limit < 0):
         raise ValueError("token limit must be a nonnegative integer")
@@ -31,7 +31,20 @@ def reserve(db, operation, limit=None, *, resume_thread=None, profile=None):
         state = summary(db)
         if state["unknown_attempts"]:
             raise RuntimeError("pending or unknown Codex usage; reconcile before retry")
-        if limit is not None and state["known_tokens"] >= limit:
+        from . import limit_policy
+        soft=limit_policy.mode(db)=="soft"
+        current=limit_policy.active(db) if soft else None
+        if current and current[0]!=task_id:
+            raise RuntimeError("unreconciled active campaign task")
+        if task_id and current!=(task_id,):
+            raise ValueError("operation has no active task")
+        if closing:
+            if not (soft and task_id and limit is not None and state["known_tokens"]>=limit and profile and profile["role"]=="mastermind"):
+                raise ValueError("closing admission is not eligible")
+            changed=db.execute("""UPDATE limit_tasks SET closing_operation=? WHERE id=? AND finished=0
+                AND evidence IS NOT NULL AND reason IS NOT NULL AND closing_operation IS NULL""",(operation,task_id)).rowcount
+            if changed!=1: raise ValueError("closing operation already consumed or ineligible")
+        if not closing and limit is not None and state["known_tokens"] >= limit:
             return False
         baseline = (0, 0)
         if resume_thread is not None:
@@ -48,6 +61,9 @@ def reserve(db, operation, limit=None, *, resume_thread=None, profile=None):
                 role TEXT NOT NULL, requested_model TEXT, requested_effort TEXT)""")
             db.execute("INSERT INTO codex_roles VALUES(?,?,?,?)",
                        (operation,profile["role"],profile["requested_model"],profile["requested_effort"]))
+        if task_id:
+            db.execute("CREATE TABLE IF NOT EXISTS limit_task_operations(operation TEXT PRIMARY KEY, task_id TEXT NOT NULL)")
+            db.execute("INSERT INTO limit_task_operations VALUES(?,?)",(operation,task_id))
     return True
 
 

@@ -51,7 +51,7 @@ def evaluate(answer):
     }
 
 
-def rank_key(state, db, limit, profile, invoke):
+def rank_key(state, db, limit, profile, invoke, *, task_id=None):
     if (state / "loop.db").exists():
         raise ValueError("worker requires a separate state directory")
     # Persist an exclusive admission marker before any provider action.
@@ -63,7 +63,7 @@ def rank_key(state, db, limit, profile, invoke):
             print(json.dumps(value), file=journal, flush=True)
 
         record(dict(operation=operation, task="rank-key", **profile))
-        if not token_usage.reserve(db, operation, limit, profile=profile):
+        if not token_usage.reserve(db, operation, limit, profile=profile,task_id=task_id):
             record({"state": "budget exhausted"})
             return {"state": "budget exhausted"}
 

@@ -6,7 +6,7 @@ from itertools import count, islice
 import time
 from uuid import uuid4
 
-from . import token_usage
+from . import token_usage, limit_policy
 from .role_profiles import selection
 
 
@@ -24,7 +24,7 @@ def digest(data):
 
 def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         token_limit=None, observe_planner=None, campaign_db=None, campaign_id=None,
-        emergency_max_calls=None):
+        emergency_max_calls=None, task_dispatch=None):
     if not 1 <= max_calls <= 4 or not 0 <= max_trials <= 12:
         raise ValueError("invalid tranche limits")
     if emergency_max_calls is not None and emergency_max_calls < 1:
@@ -63,6 +63,8 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
     decision = None
     calls = 0
     state = "budget exhausted"
+    soft=campaign_db is not None and token_limit is not None and limit_policy.mode(usage_db)=="soft"
+    closing_task=None
     reviews = []
     turns = range(max_calls) if token_limit is None else count()
     if emergency_max_calls is not None:
@@ -86,11 +88,15 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
                 " You may choose review to analyze existing evidence without dispatching "
                 "an experiment. Explain the new inference in rationale, or stop when done."
             )
+        if soft:
+            packet["instructions"] += " For a task selection only, optionally supply closing_reason if its verified result will require a final scientific interpretation."
+        if closing_task:
+            packet=dict(task_id=closing_task, result=results[-1], instructions="Interpret only the verified result of this task. Return only a JSON object with choice=stop, rationale, alternatives and prediction. No dispatch or continuation.")
         if time.time() - start > 800:
             raise TimeoutError("insufficient remaining wall time")
         operation = str(uuid4())
         profile = (commission.get("role_profiles", {}).get("mastermind") if isinstance(commission, dict) else None) or selection("mastermind")
-        if not token_usage.reserve(usage_db, operation, token_limit, profile=profile):
+        if not token_usage.reserve(usage_db, operation, token_limit, profile=profile,task_id=closing_task,closing=bool(closing_task)):
             state = "token limit reached"
             break
         record("planner_reserved", dict(turn=turn + 1, operation=operation,
@@ -105,6 +111,9 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         else:
             decision, receipt = planner(packet)
         accounted = account(receipt)
+        reason=decision.pop("closing_reason",None) if soft and not closing_task else None
+        if reason is not None and (not isinstance(reason,str) or not 0<len(reason.strip())<=500):
+            raise ValueError("invalid closing reason")
         if set(decision) != {
             "choice",
             "rationale",
@@ -114,6 +123,12 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
             raise ValueError("invalid planner decision")
         key = decision["choice"]
         record("decision", dict(decision=decision, receipt=receipt))
+        if closing_task:
+            limit_policy.finish(usage_db,closing_task)
+            state="Codex usage unknown" if not accounted else "token limit reached"
+            if key!="stop":
+                record("closing_selection_denied",dict(task_id=closing_task))
+            break
         if key == "stop":
             state = "stopped"
             break
@@ -127,9 +142,17 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
             raise ValueError("unregistered or duplicate selection")
         if time.time() - start > 880:
             raise TimeoutError("insufficient dispatch time")
-        record("experiment_reserved", dict(choice=key, turn=turn + 1))
+        # A plan returned by an over-budget turn is not yet an admitted experiment.
+        if token_limit is not None and token_usage.summary(usage_db)["known_tokens"] >= token_limit:
+            state="token limit reached"
+            break
+        task_id=operation if soft else None
+        if soft and not limit_policy.begin(usage_db,task_id,key,reason,token_limit):
+            state="Codex usage unknown" if not accounted else "token limit reached"
+            break
+        record("experiment_reserved", dict(choice=key, turn=turn + 1,task_id=task_id))
         try:
-            raw, summary = dispatch(key)
+            raw, summary = task_dispatch(key,task_id) if soft and task_dispatch else dispatch(key)
         except DispatchBlocked as exc:
             state = str(exc)
             record("dispatch_blocked", dict(choice=key, reason=state))
@@ -138,12 +161,16 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         results.append(
             dict(choice=key, summary=summary, evidence_sha256=digest(encode(raw)))
         )
+        if soft and limit_policy.verified(usage_db,task_id,results[-1]["evidence_sha256"],token_limit):
+            closing_task=task_id
         if not accounted:
             state = "Codex usage unknown"
             break
     else:
         if emergency_max_calls is not None and calls == emergency_max_calls:
             state = "emergency call limit reached"
+    if closing_task:
+        limit_policy.finish(usage_db,closing_task)
     report = dict(
         results=results,
         last_decision=decision,
@@ -156,6 +183,7 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
     )
     if campaign_id is not None:
         report["campaign_id"] = campaign_id
+        report["token_limit_mode"] = "soft" if soft else "hard"
         if campaign_db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='meter_origin'"
         ).fetchone():
