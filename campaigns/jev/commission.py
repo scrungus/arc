@@ -339,6 +339,8 @@ def main():
                         help="allow the mastermind to delegate this fixed task once in this tranche")
     parser.add_argument("--worker-catalog", type=Path, help="enable tasks from a pinned operator manifest")
     parser.add_argument("--worker-catalog-sha256", help="independently approved digest of the task catalog")
+    parser.add_argument("--async-policy", type=Path, help="bounded asynchronous catalog workers")
+    parser.add_argument("--async-policy-sha256")
     parser.add_argument("--worker-only", action="store_true", help="offer only the registered implementation worker and stop")
     parser.add_argument("--token-limit-mode", choices=["hard","soft"], help="initial mode for a new metered campaign; assert saved mode thereafter")
     parser.add_argument("--set-token-limit-mode", choices=["hard","soft"],
@@ -352,6 +354,16 @@ def main():
             parser.error("use a catalog only for a commission")
         from .task_catalog import load
         catalog = load(args.worker_catalog, args.worker_catalog_sha256)
+    if bool(args.async_policy) != bool(args.async_policy_sha256):
+        parser.error("async policy and digest required together")
+    async_config = None
+    if args.async_policy:
+        if not catalog or not args.worker_only:
+            parser.error("async pilot requires --worker-only and --worker-catalog")
+        from . import async_workers
+        async_config = async_workers.policy(args.async_policy, args.async_policy_sha256, catalog)
+        if args.emergency_max_calls is not None:
+            async_config["planner_calls"] = min(async_config["planner_calls"], args.emergency_max_calls)
     if args.worker_only and not (args.enable_worker_task or catalog):
         parser.error("--worker-only requires --enable-worker-task")
     if args.token_limit_mode and (args.dry_scan or args.worker_task):
@@ -613,6 +625,11 @@ def main():
                                 cases=artifact["cases"], operation=result["operation"],
                                 artifact_sha256=digest(encode(artifact)))
 
+        if async_config:
+            commission["async_policy_sha256"] = args.async_policy_sha256
+            print(json.dumps(async_workers.run(
+                campaign_db, scope_path, args.state, commission, catalog, async_config, roles, limit, plan)))
+            return
         with closing(sqlite3.connect(args.state / "loop.db")) as db, db:
             print(
                 json.dumps(
