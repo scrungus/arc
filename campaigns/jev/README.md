@@ -370,9 +370,33 @@ verified historical aggregate. If the controller dies during delivery and the
 provider outcome is ambiguous, recovery blocks further calls. The launcher
 preflight and per-operation launch journal apply to both roles.
 
-### Dedicated login slots for parallel Codex calls (staging)
+### Shared login for parallel Codex calls (staging)
 
-The parallel controller requires one slot for the mastermind and one per
+By default the parallel controller mounts the existing dedicated ARC login
+volume in each CLI container. Each call still has its own temporary work
+directory, network sandbox, operation ID and receipt. Enrollment is unnecessary
+when the dedicated profile is already signed in. Both launcher images must be
+staged at their exact digests. Serial commissions keep their existing launcher.
+
+With Codex 0.173.0, separate processes can share current credentials. In a
+rootless two-process mock, simultaneous refresh sent the same generation twice.
+One exchange succeeded and one received a reuse rejection. A fresh auth read
+recovered the persisted successor without another exchange. The mock issuer
+kept the successor valid; live issuers may behave differently.
+
+ARC runs login status before exec. That status does not expose an authoritative
+structured stale-refresh rejection. An exec error also cannot establish that
+inference never started. Accordingly ARC adds **zero automatic retries** on
+either path. An unknown usage receipt blocks further admissions until reconciled.
+Never replay a task to repair a login.
+
+### Optional exclusive login slots
+
+To request exclusive slots, add `"login_profile": "exclusive"` to the
+operator-owned async policy and update the policy digest. The default is
+`"shared"`. Apply a changed contract only to a fresh tranche.
+
+In exclusive mode the controller requires one slot for the mastermind and one per
 configured worker. With two workers the fixed names are `mastermind`,
 `worker-1` and `worker-2`. The ledger records the assigned slot for each
 operation. A busy or unverified slot stops the launch. A different slot is

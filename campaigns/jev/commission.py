@@ -62,7 +62,9 @@ def plan(packet, account, profile=None):
     profile = profile or selection("mastermind")
     data = encode(packet)
     slot = getattr(account, "profile_slot", None)
-    route = ["slot-plan", slot] if slot else ["plan"]
+    route = ["plan"]
+    if slot:
+        route = ["shared-plan"] if slot == "shared" else ["slot-plan", slot]
     try:
         proc = launcher.execute(
             [ROOT / "runner/preflight", *route, *cli_args(profile)],
@@ -637,7 +639,7 @@ def main():
             checked_slots = False
             def check_async_launch(db, operation):
                 nonlocal checked_slots
-                if not checked_slots:
+                if async_config["login_profile"] == "exclusive" and not checked_slots:
                     for slot in ["mastermind", *[f"worker-{i+1}" for i in range(async_config["workers"])]]:
                         launcher.check_slot(slot)
                     checked_slots = True

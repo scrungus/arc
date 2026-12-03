@@ -24,10 +24,13 @@ def policy(path, pin, catalog):
         mastermind_exposure=(1, 1000000),
         worker_exposure=(1, 1000000),
     )
-    if not isinstance(cfg, dict) or set(cfg) - {"role_limits", "job_limits"} != set(
+    if not isinstance(cfg, dict) or set(cfg) - {"role_limits", "job_limits", "login_profile"} != set(
         bounds
     ) | {"dependencies"}:
         raise ValueError("invalid async policy")
+    cfg.setdefault("login_profile", "shared")
+    if cfg["login_profile"] not in ("shared", "exclusive"):
+        raise ValueError("invalid async login profile mode")
     for name, (low, high) in bounds.items():
         if type(cfg[name]) != int or not low <= cfg[name] <= high:
             raise ValueError("invalid " + name)
@@ -89,9 +92,12 @@ def reserve(
     *,
     headroom=0,
     job_limit=None,
+    login_profile="shared",
     launch_check=None,
 ):
     """The caller's writer lock excludes legacy dispatch; SQLite serializes receipt updates."""
+    if login_profile not in ("shared", "exclusive"):
+        raise ValueError("invalid async login profile mode")
     op = str(uuid4())
     if launch_check:
         launch_check(db, op)
@@ -134,13 +140,15 @@ def reserve(
             >= slots
         ):
             return None
-        pool = (["mastermind"] if role["role"] == "mastermind"
-                else [f"worker-{n + 1}" for n in range(slots)])
-        used = {r[0] for r in db.execute(
-            "SELECT slot FROM async_profile_slots JOIN async_ops USING(id) WHERE phase='invoking'")}
-        slot = next((s for s in pool if s not in used), None)
-        if slot is None:
-            return None
+        slot = "shared"
+        if login_profile == "exclusive":
+            pool = (["mastermind"] if role["role"] == "mastermind"
+                    else [f"worker-{n + 1}" for n in range(slots)])
+            used = {r[0] for r in db.execute(
+                "SELECT slot FROM async_profile_slots JOIN async_ops USING(id) WHERE phase='invoking'")}
+            slot = next((s for s in pool if s not in used), None)
+            if slot is None:
+                return None
         db.execute("INSERT INTO async_profile_slots VALUES(?,?)", (op, slot))
         db.execute(
             "INSERT INTO async_ops VALUES(?,?,?,?,?,?,?,NULL)",
@@ -482,6 +490,7 @@ def run(
                         packet,
                         cfg["workers"],
                         launch_check=launch_check,
+                        login_profile=cfg.get("login_profile", "shared"),
                         job_limit=cfg.get("job_limits", {}).get(choice),
                     )
                     if job:
@@ -562,6 +571,7 @@ def run(
                     packet,
                     cfg["workers"],
                     launch_check=launch_check,
+                    login_profile=cfg.get("login_profile", "shared"),
                     headroom=cfg["worker_exposure"]
                     if available and slots and not review
                     else 0,

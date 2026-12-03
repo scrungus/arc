@@ -3,7 +3,9 @@
 set -eu
 mode=${1:-probe}
 slot=
+shared=
 case "$mode" in
+ shared-plan) shared=1; shift; mode=plan; set -- plan "$@";;
  slot-ready|slot-plan|slot-device-login)
     test "$#" -ge 2 || exit 2
     source "$(dirname "$0")/profile-slot.sh"
@@ -60,7 +62,7 @@ trap cleanup EXIT
 echo '{}' > "$stage/anonymous"
 for image in "$base" "$curlimg"; do
  if ! podman image exists "$image"; then
-   if [[ -n "$slot" ]]; then echo "stage missing pinned launcher image first" >&2; exit 1; fi
+   if [[ -n "$slot$shared" ]]; then echo "stage missing pinned launcher image first" >&2; exit 1; fi
    created+=("$image")
    timeout 75 podman pull -q --authfile "$stage/anonymous" "$image" >/dev/null
  fi
@@ -150,7 +152,11 @@ if [ "$mode" != probe ]; then
    podman volume create --label "purpose=$volume" "$volume" >/dev/null
  fi
  test "$(podman volume inspect "$volume" --format '{{index .Labels "purpose"}}')" = "$volume"
- auth=("${run[@]}" --volume "$volume:/profile:U,nocopy" --tmpfs /work:rw,mode=1777 --env "HTTPS_PROXY=$proxy")
+ profile_mount="$volume:/profile:U,nocopy"
+ # The existing dedicated login already has the pinned CLI UID. Parallel callers
+ # must not recursively change shared ownership on container start.
+ if [[ -n "$shared" ]]; then profile_mount="$volume:/profile:rw,nocopy"; fi
+ auth=("${run[@]}" --volume "$profile_mount" --tmpfs /work:rw,mode=1777 --env "HTTPS_PROXY=$proxy")
  if [ "$mode" = device-login ]; then
    timeout 16m "${auth[@]}" -it "localhost/$name-cli" -c 'forced_login_method="chatgpt"' login --device-auth
  else
