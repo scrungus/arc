@@ -242,3 +242,17 @@ For a registered single-file source replacement, the Codex worker receives the p
 For a metered serial continuation, `--continuation-trials N` selects 1–12 registered trials (default 1). A build request consumes one trial and its rationale remains evidence for the next selection. The planner-call ceiling is independent. A worker can run only after a fresh selection of an approved catalog task and normal budget admission. The report records `trial_limit`, `trials_used` (including a rejected worker), and `experiments` with recorded results. Continue from the latest completed report; a fresh directory cannot spend the same serial predecessor again.
 
 Both installed compact launchers accept `CAMPAIGN PREDECESSOR_LOOP_DB FRESH_TRANCHE [TRIALS PLANNER_CALLS]`. Omit both numbers for one trial and two planner calls, or append `3 5` for up to three trials and five planner calls. Both positional limits must be integers from 1 through 12.
+
+For a serial commission, select `--worker-backend codex-snapshot` to let a
+registered single-file replacement task edit its pinned `src/main.rs` with
+the CLI patch tool. Other registered task formats retain their existing text
+contract. The mastermind configuration is independent.
+
+The controller compares the collected source with the pinned base, then runs
+the task's independent evaluator. The snapshot is limited to 1 MiB and 128
+inodes. The collector accepts one regular UTF-8 source file up to 32 KiB.
+A provider receipt checkpoint precedes collection. An interrupted collection
+with a complete receipt can fail the task with attributable usage. An
+interruption before that checkpoint leaves the reservation unresolved.
+An operation directory under `~/.local/state/arc-snapshot-v1/` records the
+private base, receipt and any collected artifact. Preserve it for diagnosis.

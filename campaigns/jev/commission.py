@@ -17,7 +17,7 @@ import tempfile
 from arc_lab import launcher
 from .fixture_inference import Fixture
 from arc_lab.inference import Failure, invoke, request_for, validate
-from arc_lab.codex_inference import Codex
+from arc_lab.codex_inference import Codex, SnapshotCodex
 from arc_lab.bounded_loop import DispatchBlocked, run, encode, digest
 from arc_lab.receipt_waiver import blocks
 from arc_lab.token_usage import campaign_scope
@@ -54,13 +54,13 @@ def brief(path):
     return "\n".join(s for i, s in enumerate(lines, 1) if i not in removed) + "\n"
 
 
-BACKENDS = {"codex": Codex, "fixture": Fixture}
+BACKENDS = {"codex": Codex, "codex-snapshot": SnapshotCodex, "fixture": Fixture}
 
 
 def plan(packet, account, profile=None):
     profile = profile or selection("mastermind")
     factory = BACKENDS[profile.get("backend", "codex")]
-    adapter = factory(getattr(account, "profile_slot", None)) if factory is Codex else factory()
+    adapter = factory(getattr(account, "profile_slot", None)) if issubclass(factory, Codex) else factory()
     try:
         return invoke(adapter, request_for(packet, profile, getattr(account, "operation_id", None)), account, profile)
     except Failure as exc:
@@ -358,6 +358,8 @@ def main():
     if args.worker_task and (args.dry_scan or args.emergency_max_calls is not None):
         parser.error("worker task is a separate single admission")
     names = {r: getattr(args, r + "_backend") for r in ("mastermind", "worker")}
+    if args.async_policy and names["worker"] == "codex-snapshot":
+        parser.error("snapshot workers require a serial commission")
     roles = profiles(args.role_config, backend_names=names)
     adapters = {}
     for role, settings in roles.items():
@@ -365,7 +367,7 @@ def main():
         if name != "codex":
             settings["backend"] = name
         adapters[role] = BACKENDS[name]()
-        validate(adapters[role], request_for({}, settings))
+        validate(adapters[role], request_for({"path":"src/main.rs"} if name=="codex-snapshot" else {}, settings))
     def readiness(role):
         def check(db, operation):
             launcher.preflight(db, operation, adapters[role].ready)

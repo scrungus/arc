@@ -23,6 +23,40 @@ case "$mode" in
     if [[ "$mode" = plan ]]; then slot_status; fi
     ;;
 esac
+snapshot=
+snapshot_id() { [[ $1 =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]]; }
+if [[ "$mode" = snapshot-clean ]]; then
+ [[ $# = 2 ]] && snapshot_id "$2" || exit 2
+ root=$HOME/.local/state/arc-snapshot-v1/$2
+ [[ -d "$root" && ! -L "$root" ]] || exit 1
+ exec 9>"$root/launcher.lock"
+ flock -n 9 || exit 1
+ podman() { command podman "$@" 9>&-; }
+ name=arc-snapshot-$2
+ source "$(dirname "$0")/snapshot-handoff"
+ snapshot_cleanup
+ # The wrapper may have died during a disposable preflight or login-status
+ # probe. The fixed UUID label belongs only to this operation.
+ ids=$(podman ps -aq --filter "label=arc.snapshot=$2")
+ for id in $ids; do podman rm --ignore -f -t 0 "$id" >/dev/null; done
+ ids=$(podman ps -aq --filter "label=arc.snapshot=$2")
+ [[ -z "$ids" ]] || exit 1
+ podman rm --ignore -f -t 0 "$name-proxy" >/dev/null
+ for net in "$name" "$name-out"; do
+   rc=0; podman network exists "$net" || rc=$?
+   case $rc in 0) podman network rm "$net" >/dev/null ;; 1) ;; *) exit 1 ;; esac
+ done
+ for image in "localhost/$name-cli" "localhost/$name-proxy"; do
+   rc=0; podman image exists "$image" || rc=$?
+   case $rc in 0) podman rmi "$image" >/dev/null ;; 1) ;; *) exit 1 ;; esac
+ done
+ rm -rf -- "$HOME/.local/state/arc-snapshot-v1/$2/stage"
+ exit
+fi
+if [[ "$mode" = plan && "${2:-}" = --snapshot-v1 ]]; then
+ snapshot_id "${3:-}" || exit 2
+ snapshot=$3; shift 3; set -- plan "$@"
+fi
 schema_args=()
 if [[ "$mode" = plan && "${2:-}" = --source-edits-v1 ]]; then
  shift 2
@@ -44,8 +78,16 @@ pin=fd23df981d9e8453e0ce40dd40017ea0d171bc46d78e47dde3ce793ee31d9d63
 test "$(sha256sum "$bin" | cut -d' ' -f1)" = "$pin" || { echo 'unreviewed Codex binary'; exit 1; }
 if [ "$mode" = check-launcher ]; then exit 0; fi
 test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
-stage=$(mktemp -d)
+stage=
 name=arc-check-$(cat /proc/sys/kernel/random/uuid)
+if [[ -n "$snapshot" ]]; then
+ name=arc-snapshot-$snapshot
+ root=$HOME/.local/state/arc-snapshot-v1/$snapshot
+ source "$src/snapshot-handoff"
+ stage=$root/stage; mkdir -m 700 "$stage"
+else
+ stage=$(mktemp -d)
+fi
 base=docker.io/library/alpine@sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332
 curlimg=docker.io/curlimages/curl@sha256:43ebaa53d3806db6b1ce4353b6b26ae638ec1c167ee351524b05690f988bb20d
 created=()
@@ -53,6 +95,7 @@ cleanup(){
  local rc=$?
  trap - EXIT
  set +e
+ if [[ -n "$snapshot" ]]; then snapshot_cleanup || rc=1; fi
  podman rm --ignore -f -t 0 "$name-proxy" >/dev/null
  for net in "$name" "$name-out"; do
    if podman network exists "$net"; then podman network rm "$net" >/dev/null || rc=1; fi
@@ -68,7 +111,7 @@ trap cleanup EXIT
 echo '{}' > "$stage/anonymous"
 for image in "$base" "$curlimg"; do
  if ! podman image exists "$image"; then
-   if [[ -n "$slot$shared" ]]; then echo "stage missing pinned launcher image first" >&2; exit 1; fi
+   if [[ -n "$slot$shared$snapshot" ]]; then echo "stage missing pinned launcher image first" >&2; exit 1; fi
    created+=("$image")
    timeout 75 podman pull -q --authfile "$stage/anonymous" "$image" >/dev/null
  fi
@@ -87,6 +130,7 @@ done
 podman network create --internal --disable-dns "$name" >/dev/null
 podman network create "$name-out" >/dev/null
 flags=(--read-only --cap-drop all --security-opt no-new-privileges --http-proxy=false --log-driver=none)
+if [[ -n "$snapshot" ]]; then flags+=(--label "arc.snapshot=$snapshot"); fi
 podman create --name "$name-proxy" --network "$name" "${flags[@]}" --tmpfs /tmp "localhost/$name-proxy" >/dev/null
 podman network connect "$name-out" "$name-proxy"
 podman start "$name-proxy" >/dev/null
@@ -145,6 +189,9 @@ fixture=(--tmpfs /profile:rw,mode=1777 --tmpfs /work:rw,mode=1777 --volume "$sta
 restrictions=(-a never --disable shell_tool --disable plugins --disable multi_agent --disable multi_agent_v2
               --disable view_image -c 'web_search="disabled"' -c 'permissions.arc.extends=":read-only"'
               -c 'permissions.arc.filesystem={"/profile"="deny"}')
+if [[ -n "$snapshot" ]]; then
+ restrictions+=(-c 'permissions.arc.filesystem={"/profile"="deny","/work/snapshot"="write"}')
+fi
 if ! "${run[@]}" "${fixture[@]}" "localhost/$name-cli" "${restrictions[@]}" sandbox -P arc -- /bin/arc-sentinel hidden; then
  echo 'Codex sandbox failed the protected-profile test; refusing device authorization' >&2
  exit 1
@@ -170,6 +217,23 @@ if [ "$mode" != probe ]; then
    status=$("${auth[@]}" "localhost/$name-cli" login status 2>&1)
    grep -Eqi '^Logged in (using|with) ChatGPT$' <<<"$status" || exit 1
    if [ "$mode" = plan ]; then
+     if [[ -n "$snapshot" ]]; then
+       cc -static -Wall -Wextra -Werror -O2 "$src/collect-one.c" -o "$stage/collector"
+       chmod 0555 "$stage/collector"
+       snapshot_open "$base" "$root/base" src/main.rs
+       writer=(podman run --pull=never --name "$name-cli" --network "$name" --dns none --no-hosts "${flags[@]}"
+               --volume "$profile_mount" --volume "$name-work:/work" --env "HTTPS_PROXY=$proxy")
+       rc=0
+       timeout 90 "${writer[@]}" -i "localhost/$name-cli" "${restrictions[@]}" \
+          -c 'permissions.arc.filesystem={"/profile"="deny","/work/snapshot"="write"}' \
+          -c 'default_permissions="arc"' -c 'forced_login_method="chatgpt"' -c 'model_provider="openai"' \
+          exec "${@:2}" --json --ephemeral --ignore-rules --ignore-user-config --skip-git-repo-check - >"$stage/events" || rc=$?
+       PYTHONPATH="$src/.." python3 -c 'from pathlib import Path; from arc_lab.snapshot_run import record_exit; import sys; record_exit(Path(sys.argv[1]),Path(sys.argv[2]),int(sys.argv[3]))' "$root" "$stage/events" "$rc"
+       [[ $rc = 0 ]] || exit "$rc"
+       snapshot_collect "$base" "$stage/collector" "$root/artifact.partial"
+       mv -T "$root/artifact.partial" "$root/artifact"
+       exit
+     fi
      timeout 90 "${auth[@]}" -i "localhost/$name-cli" "${restrictions[@]}" -c 'default_permissions="arc"' -c 'forced_login_method="chatgpt"' -c 'model_provider="openai"' exec "${@:2}" "${schema_args[@]}" --json --ephemeral --ignore-rules --ignore-user-config --skip-git-repo-check -
      exit
    fi

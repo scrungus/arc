@@ -6,6 +6,7 @@ from pathlib import PurePosixPath
 import re
 from .bounded_loop import digest, encode
 from .token_usage import counts
+from . import source_edits
 
 
 @dataclass(frozen=True)
@@ -68,7 +69,8 @@ def validate(backend, request):
     if (
         request.version != 1
         or request.role not in ("mastermind", "worker")
-        or request.workspace != "none"
+        or request.workspace not in ("none", "registered-source")
+        or (request.workspace == "registered-source" and (request.role != "worker" or request.artifact_paths != ("src/main.rs",)))
         or request.tools
         or type(request.timeout_seconds) != int
         or not 1 <= request.timeout_seconds <= 350
@@ -99,6 +101,8 @@ def request_for(packet, profile, operation_id=None):
         profile.get("requested_model"),
         profile.get("requested_effort"),
         operation_id=operation_id,
+        workspace="registered-source" if (profile.get("backend") == "codex-snapshot"
+            and packet.get("path") == "src/main.rs" and source_edits.enabled(packet)) else "none",
         artifact_paths=(packet["path"],)
         if role == "worker" and "path" in packet
         else (),
