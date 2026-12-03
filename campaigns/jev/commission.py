@@ -158,7 +158,7 @@ def lexical(root):
     )
 
 
-def scan_design(docs, queries, gold):
+def scan_design(docs, queries, gold, *, shared=False):
     # Label-enriched development pools. Selection never uses either scoring function.
     by_id = dict(docs)
 
@@ -168,9 +168,25 @@ def scan_design(docs, queries, gold):
         )
 
     pools = []
-    for q in order("query", gold)[:6]:
+    ordered = order("query", gold)
+    selected = ordered[6:12] if shared else ordered[:6]
+    if shared:
+        positives = set.union(*(set(gold[q]) for q in selected))
+        if len(positives) > 24:
+            raise ValueError("fixed corpus too small")
+        common = sorted(
+            [
+                *positives,
+                *order("shared-corpus", by_id.keys() - positives)[
+                    : 24 - len(positives)
+                ],
+            ]
+        )
+    for q in selected:
         positive = order(f"{q}/positive", gold[q])[0]
         ids = sorted([positive, *order(f"{q}/distractor", by_id.keys() - gold[q])[:23]])
+        if shared:
+            ids = common
         if len(ids) != 24:
             raise ValueError("incomplete candidate pool")
         lexical_rank = bm25_index([(i, by_id[i]) for i in ids])(queries[q])
@@ -235,9 +251,30 @@ def scan_metrics(pools, rows):
     }
 
 
+def judged(pools, rows):
+    def dcg(ranking, known):
+        return sum(
+            (i in known) / math.log2(rank + 2) for rank, i in enumerate(ranking[:10])
+        )
+
+    result = defaultdict(list)
+    for j, p in enumerate(pools):
+        known = set(p["known"])
+        ideal = sum(1 / math.log2(i + 2) for i in range(min(10, len(known))))
+        scores = {
+            i: r["answers"]["r"]["probabilities"]["yes"]
+            for i, r in zip(p["ids"], rows[j * 24 : (j + 1) * 24], strict=True)
+        }
+        result["bm25"].append(dcg(p["bm25"], known) / ideal)
+        for depth in (3, 6, 12, 24):
+            rank = sorted(p["bm25"][:depth], key=lambda i: (-scores[i], i))
+            result[str(depth)].append(dcg(rank, known) / ideal)
+    return {k: sum(v) / len(v) for k, v in result.items()}
+
+
 def dispatch(key, base):
-    if key == "scan":
-        pools = scan_design(*dataset(base / "artifacts"))
+    if key in ("scan", "shared_scan"):
+        pools = scan_design(*dataset(base / "artifacts"), shared=key == "shared_scan")
         cfg = winnow.contract(base / "winnow-art")
         raw = profile.execute(
             base / "winnow-art",
@@ -245,6 +282,8 @@ def dispatch(key, base):
             scan=[c for pool in pools for c in pool["cases"]],
         )
         summary = scan_metrics(pools, raw["rows"])
+        if key == "shared_scan":
+            summary["binary_qrel_ndcg10"] = judged(pools, raw["rows"])
         return dict(cfg=cfg, pools=pools, raw=raw), summary
     if key == "bm25":
         return lexical(base / "artifacts")
@@ -270,6 +309,7 @@ def main():
     parser.add_argument("base", type=Path)
     parser.add_argument("state", type=Path)
     parser.add_argument("--continuation", type=Path)
+    parser.add_argument("--resume-dec3", action="store_true")
     parser.add_argument("--dry-scan", action="store_true")
     args = parser.parse_args()
     base = args.base.resolve()
@@ -325,6 +365,40 @@ def main():
             menu["scan"] = (
                 "H2: exhaustive fixed Winnow score on 6 hash-sampled SciFact training queries and 24 fixed documents each (1 known positive plus 23 hash-sampled non-qrel documents). BM25 uses the same pool. Measure scorer-relative top-3 coverage and known-qrel recall at depths 3/6/12/24. 144 singleton calls, 240s deadline, no fallback/truncation; development only."
             )
+        if args.resume_dec3:
+            if (
+                not args.continuation
+                or args.state.resolve() != base / "commission-dec3"
+            ):
+                raise ValueError("fixed tranche identity required")
+            prior2 = sqlite3.connect(
+                (base / "commission-tranche-2/loop.db").as_uri() + "?mode=ro", uri=True
+            )
+            report2 = None
+            for kind, b, h in prior2.execute(
+                "SELECT kind,payload,sha FROM loop_events ORDER BY id"
+            ):
+                if digest(b) != h:
+                    raise ValueError("prior ledger mismatch")
+                if (
+                    kind == "finished"
+                    and h
+                    == "6d62c1c816bd7b66cf7d151349fd366175c5ae984ad0f892fa2892456f83d9b1"
+                ):
+                    report2 = json.loads(b)
+            if not report2:
+                raise ValueError("missing verified second report")
+            commission.update(
+                prior_second_report=report2,
+                remaining_trial_slots=3,
+                budget_reconciliation="Previous envelope consumed 12 attempts and 4 live campaign planner calls. Fresh authorized tranche: up to three attempts, four planner calls, serial, 240 GPU seconds per attempt (720s total maximum), 1200 wall seconds. Stop when appropriate.",
+                bounds="Use fixed existing capabilities, no paid inference, new services or access. Holdout remains sealed.",
+                additional_evidence="Six prior pools: BM25 ranks of Winnow top three in scorer order: (1,5,2), (1,2,4), (1,10,20), (1,19,8), (1,6,8), (1,12,8). All six benefit by widening 3 to 12. Uniform 12 retains 16/18. Overlap is not relevance. SciFact document qrels are incomplete evidence-retrieval judgments; evidence can refute as well as support a claim, whereas frozen Winnow question asks support. Treat unjudged as zero only for conventional observed-qrel metrics. These are training pools enriched for known positives.",
+            )
+            menu.pop("scan")
+            menu["shared_scan"] = (
+                "Prior planner's requested fixed-corpus development sweep. Six disjoint hash-selected training queries on the SAME 24 documents including their known positives plus hash-sampled others; compare BM25 and frozen Winnow reranking with binary-qrel nDCG@10 and scorer-relative coverage at 3/6/12/24. 144 fixed calls, no new labels, no holdout."
+            )
         with sqlite3.connect(args.state / "loop.db") as db:
             print(
                 json.dumps(
@@ -334,7 +408,12 @@ def main():
                         menu,
                         plan,
                         lambda key: dispatch(key, base),
-                        max_trials=1 if args.continuation else 2,
+                        max_trials=3
+                        if args.resume_dec3
+                        else 1
+                        if args.continuation
+                        else 2,
+                        max_calls=4 if args.resume_dec3 else 2,
                     ),
                     indent=2,
                 )

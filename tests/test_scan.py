@@ -24,3 +24,20 @@ class Scan(unittest.TestCase):
             scan_metrics(pools, rows[:-1])
         with self.assertRaises(ValueError):
             scan_metrics(pools, [{**row, "state_truncated": True}] + rows[1:])
+
+    def test_shared_corpus_and_discount(self):
+        from campaigns.jev.commission import judged
+
+        docs = [(i, f"document {i}") for i in range(64)]
+        queries = {i: f"query {i}" for i in range(20)}
+        gold = {i: {i} for i in queries}
+        pools = scan_design(docs, queries, gold, shared=True)
+        self.assertEqual(len({tuple(p["ids"]) for p in pools}), 1)
+        prior = scan_design(docs, queries, gold)
+        self.assertTrue({p["q"] for p in pools}.isdisjoint(p["q"] for p in prior))
+        rows = [
+            {"answers": {"r": {"probabilities": {"yes": int(i in p["known"])}}}}
+            for p in pools
+            for i in p["ids"]
+        ]
+        self.assertEqual(judged(pools, rows)["24"], 1.0)

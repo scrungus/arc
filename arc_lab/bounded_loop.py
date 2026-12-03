@@ -14,7 +14,9 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def run(db, commission, menu, planner, dispatch, *, max_trials=2):
+def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2):
+    if not 1 <= max_calls <= 4 or not 0 <= max_trials <= 12:
+        raise ValueError("invalid tranche limits")
     db.execute(
         "CREATE TABLE IF NOT EXISTS loop_events(id INTEGER PRIMARY KEY,kind TEXT,payload BLOB,sha TEXT)"
     )
@@ -40,7 +42,7 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2):
     start = time.time()
     record("start", dict(commission=commission, menu=menu, start=start))
     results = []
-    for turn in range(2):
+    for turn in range(max_calls):
         available = {
             k: v for k, v in menu.items() if k not in [r["choice"] for r in results]
         }
