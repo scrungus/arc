@@ -1,0 +1,15 @@
+# Protected inference and a persistent CPU executor
+
+This offline rehearsal starts the reviewed Codex 0.173.0 image with a new empty profile, using private app-server stdio. Its only network peer is a scripted Responses fixture bound to loopback inside an isolated Podman network namespace. A separate tokenless Python container has no network and one disposable checkout. It owns the file and its check subprocess from admission through collection.
+
+The controller registers two no-argument dynamic tools in `thread/start`. A call to `item/tool/call` must match the thread, turn, unique call ID, allowed tool and argument shape. The worker admits only the immutable synthetic snapshot, operation and path, accepts edit then check once each, and expires after 45 seconds. Its per-operation random capability travels only over private stdin. The model sees bounded success fields. No worker logs, shell, Kubernetes API or app-server account methods are forwarded. Closing the transport ends access. This fixture edits one fixed literal; it is not a general code editor.
+
+On the prepared rootless runtime, run:
+
+```sh
+python runner/split-fixture/rehearse.py "$private_evidence_directory" "$fresh_operation_uuid"
+```
+
+An existing operation directory refuses replay before starting any container. A terminal mock usage update must agree with the scripted issuer before the controller stores the provider receipt. An unknown/partial operation retains its intent without automatic re-dispatch. The separate worker evidence records source digest, elapsed worktree lifetime, self plus waited-child user/system CPU, and the larger of self/child maximum RSS (KiB). An independent reference in the controller checks the returned bytes. The worktree lifetime includes waiting on inference; CPU/RSS exclude the app-server, provider and controller. A passed verdict is written only after worker exit and grade. These are isolated rehearsal receipts, outside all campaign ledgers.
+
+`render.py UUID` renders the corresponding **review-only** tokenless Job for namespace `arc` with the fixed worker command, stdin once, no TTY, a pinned image, bounded emptyDir, 500m CPU and 384 MiB memory. No cluster submission or fallback exists in this rehearsal. Read-only Job/Pod/log access cannot feed a second action to a running process. The smallest proposed live transport is **one authenticated stdin/stdout attach to the fixed worker container**, initiated by the dedicated dispatcher and fenced to the admitted Job UID and owned Pod UID before and after attach. Kubernetes must authorize the actual attach upgrade; the POST subresource requires `create` on `pods/attach`. Review exact-name scoping and demonstrate an unrelated-Pod denial with the selected client before adding permission. Avoid granting exec or unrestricted namespace-wide attach. If exact scoping is infeasible, leave this route closed and review a dedicated authenticated job transport separately. Never send the provider profile or app-server bearer to the pod. This branch does not grant attach, start a live turn, enable normal campaigns or change the existing executor selector.
