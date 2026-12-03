@@ -197,6 +197,8 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         elapsed_s=round(time.time() - start, 2),
         state=state,
     )
+    if "research_context" in commission:
+        report["research_context"] = commission["research_context"]
     if campaign_id is not None:
         report["campaign_id"] = campaign_id
         report["token_limit_mode"] = "soft" if soft else "hard"

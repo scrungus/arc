@@ -255,3 +255,35 @@ For the legacy `metered-42-worker` validation failure only, use
 `python -m campaigns.jev.recover_worker "$CAMPAIGN" --journal-sha256 "$VERIFIED_DIGEST"`.
 The command verifies both locks, runner termination, journal, task linkage and
 settled receipts. Replaying the same recovery makes no provider call.
+
+### Mixed research and implementation
+
+At the next approved tranche boundary, the same commission command can offer
+deterministic experiments and individually named product jobs together:
+
+```sh
+python -m campaigns.jev.commission "$CAMPAIGN" "$FRESH_TRANCHE" \
+  --continuation "$PREDECESSOR/loop.db" --role-config "$ROLES" \
+  --worker-catalog campaigns/jev/worker-catalog.json \
+  --worker-catalog-sha256 3ca807a02350ec10bd82398801376045251c8cd785b7bfe2d2e44dfd4b18f3b0 \
+  --emergency-max-calls 2
+```
+
+Use the existing product checkout, verified vendor tree and pinned Rust image
+described above. The exemplar catalog offers CLI argument validation and two
+document-field validation tasks. The mastermind can also select an existing
+deterministic experiment, review, or stop. The normal continuation allows one
+trial; the catalog grants no additional allowance. The planner and any selected
+worker share the existing campaign token meter.
+
+A campaign author can derive a catalog from this JSON and register another
+bounded field job (for example, field `text`, id `job-field-text`, objective
+`Reject whitespace-only text values on upsert while preserving nonblank inputs.`).
+Supply its reviewed digest with the campaign inputs. The host requires the same
+preprovisioned assets. Only registered evaluator families, immutable repository
+revision, permitted file and matching evaluator digests are accepted. An
+entirely new evaluator or broader write scope requires a code review. Worker
+output cannot add a task to the current menu. Receipts and evidence link each
+accepted patch to the catalog and task hashes. A mixed continuation restores
+the worker checkpoint and verified research predecessor summaries separately
+from the current permissions and budget.

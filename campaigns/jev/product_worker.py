@@ -71,7 +71,7 @@ def vendor_files():
     return files
 
 
-def check(source, vendor):
+def check(source, vendor, *, script=CHECK):
     engine = os.environ.get("ARC_JEV_CONTAINER", "podman")
     if engine not in ("podman", "docker"):
         raise ValueError("unregistered container runtime")
@@ -87,7 +87,7 @@ def check(source, vendor):
         args = [engine, "run", "--name", name, "--rm", "-i", "--pull=never", "--network=none",
                 "--read-only", "--user=65534:65534", "--cap-drop=ALL", "--security-opt=no-new-privileges",
                 "--pids-limit=128", "--memory=2g", "--cpus=2", "--tmpfs=/tmp:rw,exec,size=1g,mode=1777",
-                IMAGE, "sh", "-ec", CHECK]
+                IMAGE, "sh", "-ec", script]
         try:
             return subprocess.run(args, stdin=stream, capture_output=True, check=True, timeout=180).stdout.decode().strip()
         finally:

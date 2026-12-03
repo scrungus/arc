@@ -337,12 +337,22 @@ def main():
     parser.add_argument("--worker-task", choices=["rank-key", "shortlist-patch", "jev-cli-arity"], help="separately admit one offline-evaluated coding artifact")
     parser.add_argument("--enable-worker-task", choices=["rank-key", "shortlist-patch", "jev-cli-arity"],
                         help="allow the mastermind to delegate this fixed task once in this tranche")
+    parser.add_argument("--worker-catalog", type=Path, help="enable tasks from a pinned operator manifest")
+    parser.add_argument("--worker-catalog-sha256", help="independently approved digest of the task catalog")
     parser.add_argument("--worker-only", action="store_true", help="offer only the registered implementation worker and stop")
     parser.add_argument("--token-limit-mode", choices=["hard","soft"], help="initial mode for a new metered campaign; assert saved mode thereafter")
     parser.add_argument("--set-token-limit-mode", choices=["hard","soft"],
                         help="set policy at an idle boundary and exit without launching a tranche")
     args = parser.parse_args()
-    if args.worker_only and not args.enable_worker_task:
+    if bool(args.worker_catalog) != bool(args.worker_catalog_sha256):
+        parser.error("worker catalog and digest must be supplied together")
+    catalog = {}
+    if args.worker_catalog:
+        if args.worker_task or args.enable_worker_task or args.dry_scan or args.set_token_limit_mode:
+            parser.error("use a catalog only for a commission")
+        from .task_catalog import load
+        catalog = load(args.worker_catalog, args.worker_catalog_sha256)
+    if args.worker_only and not (args.enable_worker_task or catalog):
         parser.error("--worker-only requires --enable-worker-task")
     if args.token_limit_mode and (args.dry_scan or args.worker_task):
         parser.error("initial mode is a commission setting")
@@ -438,6 +448,26 @@ def main():
                     "SELECT 1 FROM campaign_reports WHERE sha=?", (pin,)
                 ).fetchone():
                     raise ValueError("unverified predecessor")
+                if catalog:
+                    # A worker checkpoint may sit between the new tranche and its research predecessor.
+                    # Restore only verified evidence context, never past permissions or dispatch bounds.
+                    starts = prior.execute("SELECT payload,sha FROM loop_events WHERE kind='start'").fetchall()
+                    if len(starts) != 1 or digest(starts[0][0]) != starts[0][1]:
+                        raise ValueError("invalid predecessor start")
+                    start = json.loads(starts[0][0])
+                    previous = start["commission"]
+                    if start["campaign_id"] != campaign_id or previous["filtered_sha256"] != commission["filtered_sha256"]:
+                        raise ValueError("research objective changed")
+                    contexts = []
+                    ancestor = previous.get("prior_report")
+                    if ancestor:
+                        ancestor_pin = digest(encode(ancestor))
+                        if ancestor_pin != previous.get("prior_report_sha256") or not campaign_db.execute(
+                                "SELECT 1 FROM campaign_reports WHERE sha=?", (ancestor_pin,)).fetchone():
+                            raise ValueError("unverified research ancestor")
+                        contexts.append(dict(report_sha256=ancestor_pin, results=ancestor["results"],
+                                             last_decision=ancestor["last_decision"]))
+                    commission["research_context"] = (report.get("research_context", []) + contexts)[-4:]
                 commission["budget_reconciliation"] = (
                     "Continue from the recorded campaign report. This tranche permits "
                     "one serial experiment within the existing worker and wall deadlines."
@@ -510,6 +540,13 @@ def main():
             menu["shared_scan"] = (
                 "Prior planner's requested fixed-corpus development sweep. Six disjoint hash-selected training queries on the SAME 24 documents including their known positives plus hash-sampled others; compare BM25 and frozen Winnow reranking with binary-qrel nDCG@10 and scorer-relative coverage at 3/6/12/24. 144 fixed calls, no new labels, no holdout."
             )
+        if catalog:
+            if not existing_meter and args.token_limit is None:
+                raise ValueError("catalog workers require a shared campaign token budget")
+            if args.worker_only:
+                menu.clear()
+            menu.update({"worker:" + name: spec["objective"] for name, spec in catalog.items()})
+            commission["worker_catalog_sha256"] = args.worker_catalog_sha256
         if args.enable_worker_task:
             if not existing_meter and args.token_limit is None:
                 raise ValueError("automatic delegation requires a shared campaign token budget")
@@ -555,7 +592,8 @@ def main():
         def dispatch_selected(key, task_id=None, prediction=None):
             if not key.startswith("worker:"):
                 return dispatch(key, base)
-            if key[7:] != args.enable_worker_task or campaign_db is None or limit is None:
+            name = key[7:]
+            if (name != args.enable_worker_task and name not in catalog) or campaign_db is None or limit is None:
                 raise ValueError("worker delegation disabled")
             from .worker_task import rank_key
             from arc_lab.token_usage import summary
@@ -564,14 +602,14 @@ def main():
                 raise DispatchBlocked("Codex usage unknown")
             if usage["known_tokens"] >= limit:
                 raise DispatchBlocked("token limit reached")
-            worker_state = args.state / ("delegated-" + args.enable_worker_task)
+            worker_state = args.state / ("delegated-" + name)
             worker_state.mkdir(mode=0o700)
-            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=args.enable_worker_task, prediction=prediction)
+            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=name, prediction=prediction, spec=catalog.get(name), catalog_pin=args.worker_catalog_sha256)
             if result["state"] == "budget exhausted":
                 raise DispatchBlocked("token limit reached")
             artifact = result["artifact"]
             # Only evaluator-controlled metadata enters the mastermind packet.
-            return result, dict(verdict=artifact.get("verdict", "passed"), **{k: artifact[k] for k in ("patch_sha256", "evaluator_sha256", "snapshot_sha256") if k in artifact}, evaluator=artifact["evaluator"],
+            return result, dict(verdict=artifact.get("verdict", "passed"), **{k: artifact[k] for k in ("patch_sha256", "evaluator_sha256", "snapshot_sha256", "catalog_sha256", "task_sha256") if k in artifact}, evaluator=artifact["evaluator"],
                                 cases=artifact["cases"], operation=result["operation"],
                                 artifact_sha256=digest(encode(artifact)))
 
@@ -585,7 +623,7 @@ def main():
                         None,
                         dispatch_selected,
                         task_dispatch=dispatch_selected,
-                        predicted_dispatch=dispatch_selected if args.enable_worker_task == "jev-cli-arity" else None,
+                        predicted_dispatch=dispatch_selected if catalog or args.enable_worker_task == "jev-cli-arity" else None,
                         token_limit=limit,
                         campaign_db=campaign_db,
                         campaign_id=campaign_id,

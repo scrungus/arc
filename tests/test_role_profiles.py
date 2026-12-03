@@ -65,6 +65,37 @@ class Responses(BaseHTTPRequestHandler):
                 self.server.product_passed = "passed" in body and "return Err" not in body
             elif "worker:jev-cli-arity" in body:
                 answer.update(choice="worker:jev-cli-arity", prediction="Reject surplus arguments before opening the DB and preserve stats.")
+        stage = getattr(self.server, "mixed_stage", None)
+        if stage:
+            body = json.dumps(request["input"])
+            if stage == "mixed":
+                turn = self.server.mixed_turn
+                self.server.mixed_turn += 1
+                if turn == 0:
+                    assert "composition" in body and "worker:job-field-text" in body
+                    answer["choice"] = "composition"
+                elif turn == 1:
+                    assert "pair_calls" in body
+                    answer["choice"] = "worker:job-field-text"
+                elif turn == 2:
+                    from campaigns.jev import product_worker
+                    path = "src/lib.rs"
+                    answer = dict(path=path, base_sha256=product_worker.sha(product_worker.sources()[path]),
+                                  replacement='filter(|s| !s.is_empty() && (k != "text" || !s.trim().is_empty()))')
+                else:
+                    assert "patch_sha256" in body and "catalog_sha256" in body
+                    answer["choice"] = "stop"
+            elif stage == "checkpoint":
+                if "Author a Python tuple" in body:
+                    answer = {"expression": "(-score, doc_id)"}
+                elif self.server.checkpoint_turn == 0:
+                    answer["choice"] = "worker:rank-key"
+                    self.server.checkpoint_turn += 1
+                else:
+                    answer["choice"] = "stop"
+            else:
+                assert self.server.ancestor_pin in body and "research_context" in body
+                answer["choice"] = "stop"
         item = dict(
             id="msg",
             type="message",
@@ -283,5 +314,36 @@ class RoleProfiles(unittest.TestCase):
                     count = len(server.routes)
                     self.assertEqual(invoke("trial", *flags), report)
                     self.assertEqual(len(server.routes), count)
+                    # Add a previously unregistered task using data alone.
+                    from campaigns.jev import task_catalog
+                    base = base / "mixed"
+                    base.mkdir()
+                    catalog = json.loads(Path(task_catalog.__file__).with_name("worker-catalog.json").read_bytes())
+                    task = catalog["tasks"][0].copy()
+                    task.update(id="job-field-text", field="text", objective="Reject whitespace-only text values on upsert while preserving nonblank inputs.")
+                    catalog["tasks"].append(task)
+                    manifest = base / "catalog.json"
+                    manifest.write_text(json.dumps(catalog))
+                    flags = ["--worker-catalog", str(manifest), "--worker-catalog-sha256",
+                             commission.digest(manifest.read_bytes()), "--role-config", str(config),
+                             "--emergency-max-calls", "3"]
+                    server.delegate = server.product = False
+                    server.mixed_stage = "mixed"
+                    server.mixed_turn = 0
+                    report = invoke("research", "--token-limit", "500", *flags)
+                    self.assertEqual([r["choice"] for r in report["results"]], ["composition", "worker:job-field-text"])
+                    self.assertEqual(report["results"][0]["summary"], commission.dispatch("composition", base)[1])
+                    self.assertEqual(report["results"][1]["summary"]["verdict"], "passed")
+                    self.assertEqual(report["codex_usage"]["known_tokens"], 192)
+                    server.ancestor_pin = commission.digest(commission.encode(report))
+                    server.mixed_stage = "checkpoint"
+                    server.checkpoint_turn = 0
+                    checkpoint = invoke("checkpoint", "--worker-only", "--enable-worker-task", "rank-key",
+                                        "--continuation", str(base / "research/loop.db"), "--emergency-max-calls", "2")
+                    self.assertEqual(checkpoint["results"][0]["choice"], "worker:rank-key")
+                    server.mixed_stage = "continued"
+                    final = invoke("continue", "--continuation", str(base / "checkpoint/loop.db"), *flags)
+                    self.assertEqual(final["research_context"][-1]["report_sha256"], server.ancestor_pin)
+                    self.assertEqual(final["codex_usage"]["known_tokens"], 384)
             finally:
                 server.shutdown()
