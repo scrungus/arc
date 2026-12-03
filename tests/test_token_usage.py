@@ -153,7 +153,7 @@ class TokenAccounting(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "different campaign"):
             self.commission_run(other, other / "foreign", ["--token-limit", budget, *prior], None)
         separate = self.commission_run(other, other / "own",
-                                       ["--emergency-max-calls", 1], planner)
+                                       ["--emergency-max-calls", 1, "--token-limit", budget], planner)
         self.assertEqual(separate["state"], "emergency call limit reached")
         self.assertNotEqual(separate["campaign_id"], report["campaign_id"])
 
@@ -215,3 +215,32 @@ class TokenAccounting(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(RuntimeError, "unknown"):
                         ledger.reserve(db, "next", 48)
+
+    def test_december_bootstrap_requires_both_pins_and_a_new_meter(self):
+        from arc_lab.bounded_loop import digest, encode
+        prior = self.root / "prior.db"
+        saved = {"original_sha256": commission.ORIGINAL, "brief": "fixture",
+                 "bounds": "sealed", "prior_report": {"results": [{"choice": "bm25"}]},
+                 "prior_second_report": {"results": [{"choice": "scan"}]}}
+        start = encode({"commission": saved})
+        final = encode({"results": [{"choice": "composition"}]})
+        with sqlite3.connect(prior) as db:
+            db.execute("CREATE TABLE loop_events(kind,payload,sha)")
+            db.executemany("INSERT INTO loop_events VALUES(?,?,?)",
+                           [(k, b, digest(b)) for k, b in (("start", start), ("finished", final))])
+        flags = ["--continuation", prior, "--token-limit", 0]
+        with patch.object(commission, "DEC3_REPORT", digest(final)):
+            with self.assertRaisesRegex(ValueError, "unverified December commission"):
+                self.commission_run(self.root, self.root / "first", flags, None)
+            self.assertFalse((self.root / "codex-campaign.sqlite3").exists())
+            with patch.object(commission, "DEC3_START", digest(start)):
+                report = self.commission_run(self.root, self.root / "first", flags, None)
+                self.assertFalse(report["token_metering"]["historical_tokens_included"])
+                self.assertEqual(report["token_metering"]["begins_after_report"], digest(final))
+                with self.assertRaisesRegex(ValueError, "existing meter"):
+                    self.commission_run(self.root, self.root / "duplicate", flags, None)
+                other = self.root / "other"
+                other.mkdir()
+                self.commission_run(other, other / "before", ["--token-limit", 0], None)
+                with self.assertRaisesRegex(ValueError, "existing meter"):
+                    self.commission_run(other, other / "after", flags, None)

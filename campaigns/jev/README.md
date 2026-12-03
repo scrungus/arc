@@ -152,3 +152,17 @@ Token-metered runs can review existing evidence after the experiment slots
 are spent. Experiment, GPU and wall-time safeguards still apply.
 `--emergency-max-calls N` adds an optional per-tranche safety stop.
 A campaign that has never enabled token metering retains its legacy call cap.
+
+To begin token metering after the completed December 3 Jev tranche, use a
+fresh state directory and its genuine final ledger as the predecessor:
+
+```sh
+python -m campaigns.jev.commission "$PILOT" "$PILOT/first-metered" \
+  --continuation "$PILOT/commission-dec3/loop.db" --token-limit "$TOKEN_BUDGET"
+```
+
+This entry point verifies the pinned December start and final records and the
+original brief, carries forward all three reports, and excludes their completed
+experiments from the menu. The meter records where accounting began. Historical
+tokens are excluded from its totals. Reopening the same completed state returns
+its saved report. Continue subsequent tranches from the metered ledger.

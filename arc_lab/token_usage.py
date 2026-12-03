@@ -115,7 +115,7 @@ def exec_receipt(events):
     return {"thread": threads.pop(), "usage": completions[0]}
 
 
-def campaign_scope(db, requested_limit):
+def campaign_scope(db, requested_limit, *, origin=None):
     """Read the immutable campaign budget or initialize it before its first turn."""
     from uuid import uuid4
 
@@ -130,6 +130,9 @@ def campaign_scope(db, requested_limit):
                 raise ValueError("a new token campaign requires an explicit limit")
             row = (str(uuid4()), str(requested_limit))
             db.execute("INSERT INTO campaign_scope VALUES(1,?,?)", row)
+            if origin is not None:
+                db.execute("CREATE TABLE meter_origin(predecessor TEXT,state_path TEXT)")
+                db.execute("INSERT INTO meter_origin VALUES(?,?)", origin)
         campaign_id, limit = row[0], int(row[1])
         if requested_limit is not None and requested_limit != limit:
             raise ValueError("token limit differs from the saved campaign budget")

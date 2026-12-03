@@ -145,6 +145,12 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
     )
     if campaign_id is not None:
         report["campaign_id"] = campaign_id
+        if campaign_db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='meter_origin'"
+        ).fetchone():
+            origin, = campaign_db.execute("SELECT predecessor FROM meter_origin").fetchone()
+            report["token_metering"] = {"begins_after_report": origin,
+                                        "historical_tokens_included": False}
         with campaign_db:
             campaign_db.execute("INSERT OR IGNORE INTO campaign_reports VALUES(?)",
                                 (digest(encode(report)),))

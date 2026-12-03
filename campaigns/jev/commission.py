@@ -20,6 +20,8 @@ from .direction import profile, winnow, replay
 
 ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = "535ab8e3159aa8bd16ab6d91fb21a450a28fac4386ae1313765fdba80faa4898"
+DEC3_REPORT = "6e498541880739b510b386382f00f76780bed4f0558f21e0ff0e40942bd67252"
+DEC3_START = "d52f4990cd6886f087bffeff588da0ef93fb3bebecdf12531463674b83d1da41"
 FILES = {
     "corpus.parquet": "243324b35f03d82bd6d98a5f575966876e86cad7ce16e5333a35b1b793dc4f45",
     "queries.parquet": "1c37956c5dc8b810b60302323c24d1a9e79e26411ba8f5ad9d0888642e2a9034",
@@ -359,7 +361,9 @@ def main():
         fcntl.flock(base_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         scope_path = base / "codex-campaign.sqlite3"
         campaign_db = campaign_id = limit = None
-        if args.token_limit is not None or scope_path.exists():
+        existing_meter = scope_path.exists()
+        bootstrap = False
+        if existing_meter:
             campaign_db = stack.enter_context(closing(sqlite3.connect(scope_path)))
             campaign_id, limit = campaign_scope(campaign_db, args.token_limit)
         lock = stack.enter_context((args.state / "lock").open("a"))
@@ -398,6 +402,25 @@ def main():
                     "Continue from the recorded campaign report. This tranche permits "
                     "one serial experiment within the existing worker and wall deadlines."
                 )
+            elif pin == DEC3_REPORT and not args.resume_dec3:
+                bootstrap = True
+                if args.token_limit is None and not existing_meter:
+                    raise ValueError("December bootstrap requires an explicit token limit")
+                starts = prior.execute("SELECT payload FROM loop_events WHERE kind='start'").fetchall()
+                if len(starts) != 1 or digest(starts[0][0]) != DEC3_START:
+                    raise ValueError("unverified December commission")
+                previous = json.loads(starts[0][0])["commission"]
+                if previous["original_sha256"] != ORIGINAL or previous["brief"] != filtered:
+                    raise ValueError("December brief mismatch")
+                commission["december_commission"] = previous
+                commission["bounds"] = previous["bounds"]
+                commission["budget_reconciliation"] = (
+                    "December work is complete. Use its decision and earlier evidence. "
+                    "Token accounting begins at enablement; historical consumption is excluded."
+                )
+                for earlier in (previous["prior_report"], previous["prior_second_report"]):
+                    for experiment in earlier["results"]:
+                        menu.pop(experiment["choice"], None)
             else:
                 if pin != "367fe6dc52294185fc5e35893dc02d0178375eff3125847a39ed0369fd28b0f7":
                     raise ValueError("unverified predecessor")
@@ -409,7 +432,7 @@ def main():
             commission["prior_report_sha256"] = pin
             for experiment in report["results"]:
                 menu.pop(experiment["choice"], None)
-            if not scoped_prior:
+            if not scoped_prior and not bootstrap:
                 menu["scan"] = (
                     "H2: exhaustive fixed Winnow score on 6 hash-sampled SciFact training queries and 24 fixed documents each (1 known positive plus 23 hash-sampled non-qrel documents). BM25 uses the same pool. Measure scorer-relative top-3 coverage and known-qrel recall at depths 3/6/12/24. 144 singleton calls, 240s deadline, no fallback/truncation; development only."
                 )
@@ -446,6 +469,24 @@ def main():
             menu.pop("scan")
             menu["shared_scan"] = (
                 "Prior planner's requested fixed-corpus development sweep. Six disjoint hash-selected training queries on the SAME 24 documents including their known positives plus hash-sampled others; compare BM25 and frozen Winnow reranking with binary-qrel nDCG@10 and scorer-relative coverage at 3/6/12/24. 144 fixed calls, no new labels, no holdout."
+            )
+        if bootstrap:
+            state_path = str(args.state.resolve())
+            if existing_meter:
+                has_origin = campaign_db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='meter_origin'"
+                ).fetchone()
+                if not has_origin or campaign_db.execute(
+                    "SELECT predecessor,state_path FROM meter_origin"
+                ).fetchall() != [(DEC3_REPORT, state_path)]:
+                    raise ValueError("December bootstrap cannot replace an existing meter")
+            elif (args.state / "loop.db").exists():
+                raise ValueError("December bootstrap requires a new tranche directory")
+        if not existing_meter and args.token_limit is not None:
+            campaign_db = stack.enter_context(closing(sqlite3.connect(scope_path)))
+            campaign_id, limit = campaign_scope(
+                campaign_db, args.token_limit,
+                origin=(DEC3_REPORT, state_path) if bootstrap else None,
             )
         if limit is not None:
             commission["bounds"] = commission["bounds"].replace("two planner calls, ", "")
