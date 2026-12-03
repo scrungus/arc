@@ -51,7 +51,7 @@ def evaluate(answer):
     }
 
 
-def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key", prediction=None, spec=None, catalog_pin=None, launch_check=None, repair_seed=None, original_spec=None):
+def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key", prediction=None, spec=None, catalog_pin=None, launch_check=None, repair_seed=None, original_spec=None, accepted_directory=None):
     from . import shortlist_patch, product_worker, task_catalog
     if spec is None and task not in ("rank-key", "shortlist-patch", "jev-cli-arity"):
         raise ValueError("unregistered worker task")
@@ -89,6 +89,28 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
         record(dict(operation=operation, task=task, **provenance, **profile))
         if launch_check:
             launch_check(db, operation)
+        accepted = None
+        if task == "jev-cli-arity":
+            from pathlib import Path
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                bound = db.execute("SELECT 1 FROM sqlite_master WHERE name='accepted_source_store'").fetchone()
+                if accepted_directory is not None:
+                    location = str(Path(accepted_directory).resolve())
+                    db.execute("CREATE TABLE IF NOT EXISTS accepted_source_store (singleton INTEGER PRIMARY KEY CHECK(singleton=1), directory TEXT NOT NULL)")
+                    db.execute("INSERT OR IGNORE INTO accepted_source_store VALUES(1,?)", (location,))
+                    if db.execute("SELECT directory FROM accepted_source_store").fetchone()[0] != location:
+                        raise ValueError("accepted source directory differs from campaign binding")
+                elif bound:
+                    raise ValueError("campaign requires its accepted source directory")
+        if accepted_directory is not None:
+            from . import accepted_arity
+            import os
+            if task != "jev-cli-arity" or spec is not None or profile.get("backend") != "codex-snapshot" or not launch_check:
+                raise ValueError("accepted-source profile requires scoped CLI arity admission")
+            campaign = db.execute("SELECT campaign_id FROM campaign_scope WHERE singleton=1").fetchone()[0]
+            accepted, seed, dependencies = accepted_arity.prepare(accepted_directory, os.environ["ARC_JEV_PRODUCT_REPO"],
+                                                    campaign, task_id or operation, packet)
         if not token_usage.reserve(db, operation, limit, profile=profile,task_id=task_id,
                 **({"repair": (spec["repair"]["original_worker"], product_worker.sha(json.dumps(spec["repair"],sort_keys=True).encode()))}
                    if spec and "repair" in spec else {})):
@@ -104,6 +126,10 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
         if launch_check:
             from arc_lab.launcher import phase
             account.launch_phase = lambda name, code: phase(db, operation, name, code)
+        if accepted is not None:
+            account.launch_phase.tree_seed = seed
+            account.launch_phase.vendor_seed = dependencies
+            account.launch_phase.cargo_feedback = "worker_check" in packet
         try:
             answer, receipt = invoke(packet, account, profile)
             record({"receipt": receipt})
@@ -113,7 +139,10 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
                 try:
                     if spec and "repair" in spec:
                         answer = candidate_repair.grade_answer(answer, spec["repair"])
-                    artifact = task_catalog.evaluate(answer, state, original_spec or spec) if spec else product_worker.evaluate(answer, state)
+                    if accepted is not None:
+                        artifact = accepted_arity.evaluate(accepted, task_id or operation, answer)
+                    else:
+                        artifact = task_catalog.evaluate(answer, state, original_spec or spec) if spec else product_worker.evaluate(answer, state)
                     artifact.update(provenance)
                     if artifact["verdict"] != "passed":
                         raise ValueError("independent acceptance rejected")
@@ -140,7 +169,7 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
                 from arc_lab.bounded_loop import digest
                 record(dict(state="failed",reason="invalid structured worker output",operation=operation,
                             task_id=task_id,output_sha=exc.output_sha,
-                            subtype=exc.subtype if exc.subtype in ("wrong_fields","outside_path","edit_count","unchanged","artifact_lost","invalid_content",
+                            subtype=exc.subtype if exc.subtype in ("compile_check_failed","wrong_fields","outside_path","edit_count","unchanged","artifact_lost","invalid_content",
                             "nonunique_or_missing_anchor","overlapping_edits","source_size","envelope_size","malformed_json","invalid_utf8") else "invalid_message"))
                 raise WorkerRejected(operation,exc.output_sha,digest(path.read_bytes()),"invalid structured worker output") from None
             if not isinstance(exc, WorkerRejected):

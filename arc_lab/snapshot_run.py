@@ -55,6 +55,8 @@ def outcome(root, context, clean):
     observed = Usage(info["receipt"], info["counters"])
     if not clean or info["code"] or not observed.counters:
         raise Failure("snapshot_cleanup_or_exit", observed)
+    if (root / "compile-rejected").exists():
+        raise Failure("invalid_output", observed, output_sha=info["output_sha"], subtype="compile_check_failed")
     try:
         data = (root / "artifact").read_bytes()
         value = snapshot_artifact.candidate(context["path"], context["source"].encode(),
@@ -77,6 +79,11 @@ def execute(request, record, route):
     root.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     root.mkdir(mode=0o700)  # existing operation is never dispatched again
     (root / "base").write_bytes(context["source"].encode())
+    if getattr(record, "tree_seed", None) is not None:
+        if getattr(record, "cargo_feedback", False):
+            (root / "cargo-feedback-v2").touch(exist_ok=False)
+        (root / "tree.tar").write_bytes(record.tree_seed)
+        (root / "vendor.tar").write_bytes(record.vendor_seed)
     packet = dict(context)
     del packet["source"]
     packet["instructions"] = ("Use apply_patch to edit snapshot/src/main.rs. "
