@@ -369,3 +369,43 @@ indexed by checksum. Use `--recall-evidence SHA256` at launch to include a
 verified historical aggregate. If the controller dies during delivery and the
 provider outcome is ambiguous, recovery blocks further calls. The launcher
 preflight and per-operation launch journal apply to both roles.
+
+### Dedicated login slots for parallel Codex calls (staging)
+
+The parallel controller requires one slot for the mastermind and one per
+configured worker. With two workers the fixed names are `mastermind`,
+`worker-1` and `worker-2`. The ledger records the assigned slot for each
+operation. A busy or unverified slot stops the launch. A different slot is
+never tried after assignment. Serial commissions retain the original launcher.
+
+Before enabling this branch, stage the two immutable Alpine and curl
+references in `runner/preflight` and the reviewed, locally built status image
+ID in `runner/profile-slot.sh`. Run the dummy-volume test with
+`bash tests/profile-slot-podman.sh`. At an approved enrollment boundary the
+operator runs the following in a private terminal for **each explicit slot**,
+using the same authorized ChatGPT account and subscription:
+
+```sh
+./runner/preflight slot-device-login mastermind
+./runner/preflight slot-ready mastermind
+```
+
+Repeat with the required worker slot names. Enrollment creates a new labeled
+Podman volume and refuses to overwrite an existing one. Each profile starts
+empty. A signed-out, missing or incorrectly labeled slot blocks execution.
+The status check uses the pinned CLI offline with a read-only profile.
+After all slots pass, use the normal pinned async commission command. Use
+the same OS login, home, rootless storage and local lease filesystem across
+launchers. External processes must never mount these dedicated volumes.
+
+A claim is a private directory under `~/.local/state/arc-profile-slots-v1`.
+A normal result releases it after Podman confirms no container references
+the volume. A killed launcher or ambiguous timeout quarantines the slot.
+Recovery requires stopping dispatch, reaping the wrapper and descendants
+(including pending Podman clients), verifying no container references that
+specific volume, and reconciling the existing operation before explicitly
+clearing its claim. A PID lookup, elapsed timeout, or empty container list
+alone is insufficient. Keep dispatch disabled if those proofs are unavailable.
+A race after the initial readiness check may strand an unknown operation;
+use the existing audited ledger process. Releasing a profile never settles
+a provider receipt.

@@ -45,3 +45,8 @@ def execute(args, data, record):
                 child.wait()
         record("wrapper_exited", child.returncode)
         return subprocess.CompletedProcess(args, child.returncode, stdout, stderr)
+
+
+def check_slot(slot):
+    subprocess.run([WRAPPER, "slot-ready", slot], check=True, timeout=30,
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
