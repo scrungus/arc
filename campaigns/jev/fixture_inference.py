@@ -25,7 +25,7 @@ class Fixture:
         else:
             available = packet.get("available", {})
             choice = next(
-                (k for k in available if k in ("worker:rank-key", "job-cli-arity", "worker:jev-cli-arity")),
+                (k for k in available if k in ("worker:rank-key", "worker:job-cli-arity", "job-cli-arity", "worker:jev-cli-arity")),
                 "stop",
             )
             value = dict(choice=choice, prediction="fixed fixture decision")

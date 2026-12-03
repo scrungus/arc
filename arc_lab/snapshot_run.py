@@ -73,7 +73,7 @@ def execute(request, record, route):
         raise ValueError("expected reserved UUID operation")
     context = request.context
     source_edits.packet(context)  # validate the registered base before staging
-    if context["path"] != "src/main.rs":
+    if context["path"] != "src/main.rs" and not (context["path"] == "src/lib.rs" and getattr(record, "tree_seed", None) is not None):
         raise ValueError("unsupported snapshot path")
     root = Path.home() / ".local/state/arc-snapshot-v1" / operation
     root.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -82,11 +82,12 @@ def execute(request, record, route):
     if getattr(record, "tree_seed", None) is not None:
         if getattr(record, "cargo_feedback", False):
             (root / "cargo-feedback-v2").touch(exist_ok=False)
+        (root / "tree-path").write_text(context["path"])
         (root / "tree.tar").write_bytes(record.tree_seed)
         (root / "vendor.tar").write_bytes(record.vendor_seed)
     packet = dict(context)
     del packet["source"]
-    packet["instructions"] = ("Use apply_patch to edit snapshot/src/main.rs. "
+    packet["instructions"] = (f"Use apply_patch to edit snapshot/{context['path']}. "
         "Give a short completion message. " + context["instructions"].split(").", 1)[1])
     # Shell access is disabled. Include the registered source for anchor selection.
     packet["registered_source"] = context["source"]
