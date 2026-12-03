@@ -103,6 +103,17 @@ base=docker.io/library/alpine@sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801
 flags=(--read-only --cap-drop all --security-opt no-new-privileges --http-proxy=false --log-driver=none)
 proxy=
 """+header+body)
+if os.environ.get("ARC_CHECKOUT_LIMIT_FIXTURE") == "1":
+ assert os.environ["ARC_TEST_SCENARIO"] == "serial"
+ handoff=(src/"snapshot-handoff").read_text()
+ assert handoff.count("--memory 2g --cpus 2") == 2
+ limited=wrapper.with_name("limited-handoff")
+ limited.write_text(handoff.replace("--memory 2g --cpus 2","--memory 512m --cpus 1"))
+ content=wrapper.read_text()
+ assert content.count('source "$src/snapshot-handoff"')==1
+ assert content.count("flags=(--read-only")==1
+ wrapper.write_text(content.replace('source "$src/snapshot-handoff"', 'source "$ARC_FIXTURE_STAGE/limited-handoff"')
+                    .replace("flags=(--read-only","flags=(--memory 512m --cpus 1 --pids-limit 128 --read-only"))
 wrapper.chmod(0o700)
 GEN
 cd ..
