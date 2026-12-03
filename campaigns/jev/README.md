@@ -202,3 +202,13 @@ python -m campaigns.jev.commission "$PILOT" "$PILOT" --set-token-limit-mode soft
 This standalone command acquires the commission's nonblocking exclusive base lock, checks the existing amount, appends a policy event and exits. The second positional path is unused. Its JSON receipt identifies the campaign, unchanged limit, known usage, unknown attempts and selected mode. A busy lock, active task, unknown usage or mismatched expected amount prevents the change. Use the same command with `hard` to switch back. Subsequent launches across state directories must use the policy-aware controller.
 
 Counts arrive after Codex returns. Neither mode guarantees a literal mid-call cap. At or above the limit a fresh turn or task cannot start. Hard mode settles an admitted call and uses the local evaluator and report. In soft mode an experiment selected and admitted below the cap gets a durable task ID. If an admitted worker reaches the limit, its existing dispatch can finish verification. Only if the planner requested an interpretation with a reason before dispatch and the verified evidence is available may one closing mastermind call exceed the cap. Its input contains that task ID and verified result, its only accepted action is stop, and its actual usage is charged normally. Existing time and emergency call limits still apply. No extra worker, experiment or subsequent continuation is authorized. An interrupted or ambiguous reservation is never automatically retried.
+
+For an implementation task, pass `--worker-only --enable-worker-task shortlist-patch` to
+`python -m campaigns.jev.commission` with your metered campaign and role config.
+The mastermind may select a separate worker session to edit one registered SQL
+file. The worker receives its pinned source in the packet and returns a scoped
+replacement. The controller materializes it in a disposable directory and saves
+`candidate.patch` in the tranche. An independent read-only SQLite fixture tests
+six budgets. The next mastermind turn receives the verdict and hashes. Neither
+role needs a checkout mount or a shell. Existing fixed benchmarks still execute
+deterministically. The homelab operator session is outside this loop.

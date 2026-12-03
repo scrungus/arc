@@ -51,7 +51,15 @@ def evaluate(answer):
     }
 
 
-def rank_key(state, db, limit, profile, invoke, *, task_id=None):
+def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"):
+    from . import shortlist_patch
+    if task not in ("rank-key", "shortlist-patch"):
+        raise ValueError("unregistered worker task")
+    if task == "shortlist-patch":
+        from pathlib import Path
+        if shortlist_patch.checksum(Path(shortlist_patch.__file__).read_bytes()) != "c361ad83d13d4f58d512f34ae9a374367530f57674d1bb7c0eabb4b63f010e53":
+            raise ValueError("registered evaluator changed")
+    packet = TASK if task == "rank-key" else shortlist_patch.packet()
     if (state / "loop.db").exists():
         raise ValueError("worker requires a separate state directory")
     # Persist an exclusive admission marker before any provider action.
@@ -62,7 +70,7 @@ def rank_key(state, db, limit, profile, invoke, *, task_id=None):
         def record(value):
             print(json.dumps(value), file=journal, flush=True)
 
-        record(dict(operation=operation, task="rank-key", **profile))
+        record(dict(operation=operation, task=task, **profile))
         if not token_usage.reserve(db, operation, limit, profile=profile,task_id=task_id):
             record({"state": "budget exhausted"})
             return {"state": "budget exhausted"}
@@ -73,11 +81,11 @@ def rank_key(state, db, limit, profile, invoke, *, task_id=None):
             )
 
         try:
-            answer, receipt = invoke(TASK, account, profile)
+            answer, receipt = invoke(packet, account, profile)
             record({"receipt": receipt})
             if not account(receipt):
                 raise ValueError("unknown worker usage")
-            artifact = evaluate(answer)
+            artifact = evaluate(answer) if task == "rank-key" else shortlist_patch.evaluate(answer, state)
         except Exception as exc:
             record({"state": "failed", "reason": type(exc).__name__})
             raise
@@ -86,3 +94,6 @@ def rank_key(state, db, limit, profile, invoke, *, task_id=None):
         )
         record(result)
         return result
+
+
+rank_key = run_task

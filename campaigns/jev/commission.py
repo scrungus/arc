@@ -334,13 +334,16 @@ def main():
     parser.add_argument("--token-limit", type=int, help="persistent ARC campaign token admission limit (input + output)")
     parser.add_argument("--emergency-max-calls", type=int, help="optional per-tranche planner safety stop")
     parser.add_argument("--role-config", type=Path, help="JSON with independent mastermind and worker model/effort pairs")
-    parser.add_argument("--worker-task", choices=["rank-key"], help="separately admit one offline-evaluated coding artifact")
-    parser.add_argument("--enable-worker-task", choices=["rank-key"],
+    parser.add_argument("--worker-task", choices=["rank-key", "shortlist-patch"], help="separately admit one offline-evaluated coding artifact")
+    parser.add_argument("--enable-worker-task", choices=["rank-key", "shortlist-patch"],
                         help="allow the mastermind to delegate this fixed task once in this tranche")
+    parser.add_argument("--worker-only", action="store_true", help="offer only the registered implementation worker and stop")
     parser.add_argument("--token-limit-mode", choices=["hard","soft"], help="initial mode for a new metered campaign; assert saved mode thereafter")
     parser.add_argument("--set-token-limit-mode", choices=["hard","soft"],
                         help="set policy at an idle boundary and exit without launching a tranche")
     args = parser.parse_args()
+    if args.worker_only and not args.enable_worker_task:
+        parser.error("--worker-only requires --enable-worker-task")
     if args.token_limit_mode and (args.dry_scan or args.worker_task):
         parser.error("initial mode is a commission setting")
     if args.set_token_limit_mode and (args.token_limit_mode or args.worker_task or args.enable_worker_task or args.resume_dec3 or args.continuation or args.dry_scan or args.role_config or args.emergency_max_calls is not None):
@@ -401,7 +404,7 @@ def main():
             if not existing_meter or args.continuation or args.resume_dec3:
                 raise ValueError("worker requires an existing campaign token budget and a separate state directory")
             from .worker_task import rank_key
-            print(json.dumps(rank_key(args.state, campaign_db, limit, roles["worker"], plan)))
+            print(json.dumps(rank_key(args.state, campaign_db, limit, roles["worker"], plan, task=args.worker_task)))
             return
         filtered = brief(base / "brief.md")
         commission = dict(
@@ -510,7 +513,9 @@ def main():
         if args.enable_worker_task:
             if not existing_meter and args.token_limit is None:
                 raise ValueError("automatic delegation requires a shared campaign token budget")
-            menu["worker:rank-key"] = "Commission a worker to author a ranking-key expression and independently verify sort direction and tie behavior on the fixed synthetic fixture."
+            if args.worker_only:
+                menu.clear()
+            menu["worker:" + args.enable_worker_task] = "Implement and independently test a bounded synthetic SQL shortlist patch." if args.enable_worker_task == "shortlist-patch" else "Commission a worker to author a ranking-key expression and independently verify sort direction and tie behavior on the fixed synthetic fixture."
             commission["enabled_worker_task"] = args.enable_worker_task
         if bootstrap:
             state_path = str(args.state.resolve())
@@ -546,9 +551,9 @@ def main():
                     "four planner calls, ", "")
             commission["planner_budget"] = "Planner admission uses the shared campaign token budget."
         def dispatch_selected(key, task_id=None):
-            if key != "worker:rank-key":
+            if not key.startswith("worker:"):
                 return dispatch(key, base)
-            if args.enable_worker_task != "rank-key" or campaign_db is None or limit is None:
+            if key[7:] != args.enable_worker_task or campaign_db is None or limit is None:
                 raise ValueError("worker delegation disabled")
             from .worker_task import rank_key
             from arc_lab.token_usage import summary
@@ -557,14 +562,14 @@ def main():
                 raise DispatchBlocked("Codex usage unknown")
             if usage["known_tokens"] >= limit:
                 raise DispatchBlocked("token limit reached")
-            worker_state = args.state / "delegated-rank-key"
+            worker_state = args.state / ("delegated-" + args.enable_worker_task)
             worker_state.mkdir(mode=0o700)
-            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id)
+            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=args.enable_worker_task)
             if result["state"] == "budget exhausted":
                 raise DispatchBlocked("token limit reached")
             artifact = result["artifact"]
             # Only evaluator-controlled metadata enters the mastermind packet.
-            return result, dict(verdict="passed", evaluator=artifact["evaluator"],
+            return result, dict(verdict=artifact.get("verdict", "passed"), **{k: artifact[k] for k in ("patch_sha256", "evaluator_sha256", "snapshot_sha256") if k in artifact}, evaluator=artifact["evaluator"],
                                 cases=artifact["cases"], operation=result["operation"],
                                 artifact_sha256=digest(encode(artifact)))
 

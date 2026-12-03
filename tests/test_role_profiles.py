@@ -45,6 +45,16 @@ class Responses(BaseHTTPRequestHandler):
                 )
             elif "worker:rank-key" in body:
                 answer["choice"] = "worker:rank-key"
+        if getattr(self.server, "shortlist", False):
+            body = json.dumps(request["input"])
+            if "Implement a budgeted lexical shortlist" in body:
+                from campaigns.jev.shortlist_patch import BASE
+                answer = dict(path="shortlist.sql", base_sha256=BASE,
+                              replacement="SELECT doc_id FROM candidates ORDER BY lexical_score DESC, doc_id ASC LIMIT :budget;")
+            elif "patch_sha256" in body:
+                self.server.saw_patch = "passed" in body and "SELECT doc_id" not in body
+            elif "worker:shortlist-patch" in body:
+                answer["choice"] = "worker:shortlist-patch"
         item = dict(
             id="msg",
             type="message",
@@ -229,5 +239,19 @@ class RoleProfiles(unittest.TestCase):
                 self.assertEqual(report["state"], "token limit reached")
                 self.assertEqual(report["experiments"], 0)
                 self.assertEqual(len(server.routes), before + 1)
+                base = base / "patch"
+                base.mkdir()
+                server.shortlist = True
+                flags[-1] = "shortlist-patch"
+                flags.append("--worker-only")
+                report = invoke("trial", "--token-limit", "144", *flags)
+                self.assertTrue(server.saw_patch)
+                artifact = base / "trial/delegated-shortlist-patch/candidate.patch"
+                self.assertIn("+SELECT doc_id", artifact.read_text())
+                self.assertEqual(report["codex_usage"]["known_tokens"], 144)
+                self.assertEqual(server.routes[-3:], [(strong,"high"), (light,"low"), (strong,"high")])
+                before = len(server.routes)
+                self.assertEqual(invoke("trial", *flags), report)
+                self.assertEqual(len(server.routes), before)
             finally:
                 server.shutdown()
