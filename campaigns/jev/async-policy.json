@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "workers": 2,
+  "planner_calls": 5,
+  "mastermind_exposure": 32000,
+  "worker_exposure": 16000,
+  "dependencies": {
+    "job-field-id": [],
+    "job-cli-arity": [],
+    "job-field-scope": ["job-field-id"]
+  }
+}
