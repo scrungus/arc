@@ -256,3 +256,18 @@ with a complete receipt can fail the task with attributable usage. An
 interruption before that checkpoint leaves the reservation unresolved.
 An operation directory under `~/.local/state/arc-snapshot-v1/` records the
 private base, receipt and any collected artifact. Preserve it for diagnosis.
+
+A serial metered continuation using the snapshot backend and the same approved
+catalog can offer a one-time repair of its immediately preceding independently
+rejected single-file candidate. The mastermind sees the repair alongside the
+existing choices. Selecting it starts a fresh worker from the retained,
+receipt-verified source. The controller reconstructs the prior patch, records
+both base digests, and grades the full resulting source with the original
+evaluator. Compiler codes, when available, are hints extracted from the
+independent gate's output. Console text is excluded. A repair rejection does
+not create another repair option.
+
+Each admitted model call can include multiple provider requests. Token
+accounting settles on the attributable CLI receipt. A campaign ceiling or
+role allowance can deny another admission, but a call already in flight can
+overshoot its remaining allowance, including in soft mode.

@@ -565,6 +565,14 @@ def main():
             menu["shared_scan"] = (
                 "Prior planner's requested fixed-corpus development sweep. Six disjoint hash-selected training queries on the SAME 24 documents including their known positives plus hash-sampled others; compare BM25 and frozen Winnow reranking with binary-qrel nDCG@10 and scorer-relative coverage at 3/6/12/24. 144 fixed calls, no new labels, no holdout."
             )
+        repair_seed = None
+        if (args.continuation and scoped_prior and catalog and not args.async_policy
+                and names["worker"] == "codex-snapshot"):
+            from .candidate_repair import offer
+            repair = offer(report,args.continuation.resolve().parent,catalog,args.worker_catalog_sha256,campaign_db)
+            if repair:
+                repair_spec,repair_seed = repair
+                catalog = dict(catalog, **{repair_spec["id"]: repair_spec})
         if catalog:
             if not existing_meter and args.token_limit is None:
                 raise ValueError("catalog workers require a shared campaign token budget")
@@ -629,7 +637,9 @@ def main():
                 raise DispatchBlocked("token limit reached")
             worker_state = args.state / ("delegated-" + name)
             worker_state.mkdir(mode=0o700)
-            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=name, prediction=prediction, spec=catalog.get(name), catalog_pin=args.worker_catalog_sha256, launch_check=readiness("worker"))
+            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=name, prediction=prediction, spec=catalog.get(name), catalog_pin=args.worker_catalog_sha256, launch_check=readiness("worker"),
+                              **({"repair_seed":repair_seed,"original_spec":catalog[catalog[name]["repair"]["original_task"]]}
+                                 if name in catalog and "repair" in catalog[name] else {}))
             if result["state"] == "budget exhausted":
                 raise DispatchBlocked("token limit reached")
             artifact = result["artifact"]
