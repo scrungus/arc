@@ -28,7 +28,7 @@ class DelegationFailures(unittest.TestCase):
                 ],
             ),
             patch.object(commission, "brief", return_value="fixture"),
-            patch.object(commission, "plan", side_effect=plan),
+            patch.object(commission.launcher, "preflight"), patch.object(commission, "plan", side_effect=plan),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             commission.main()

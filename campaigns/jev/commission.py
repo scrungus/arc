@@ -14,6 +14,7 @@ import re
 import sqlite3
 import subprocess
 import tempfile
+from arc_lab import launcher
 from arc_lab.bounded_loop import DispatchBlocked, run, encode, digest
 from arc_lab.token_usage import campaign_scope, exec_receipt
 from arc_lab.role_profiles import selection, profiles, cli_args
@@ -61,11 +62,9 @@ def plan(packet, account, profile=None):
     profile = profile or selection("mastermind")
     data = encode(packet)
     try:
-        proc = subprocess.run(
+        proc = launcher.execute(
             [ROOT / "runner/preflight", "plan", *cli_args(profile)],
-            input=data,
-            capture_output=True,
-            timeout=350,
+            data, getattr(account, "launch_phase", None),
         )
     except subprocess.TimeoutExpired as exc:
         # The wrapper may time out during cleanup after exec has emitted its
@@ -343,7 +342,12 @@ def main():
     parser.add_argument("--token-limit-mode", choices=["hard","soft"], help="initial mode for a new metered campaign; assert saved mode thereafter")
     parser.add_argument("--set-token-limit-mode", choices=["hard","soft"],
                         help="set policy at an idle boundary and exit without launching a tranche")
+    parser.add_argument("--compact-handoff", action="store_true")
+    parser.add_argument("--recall-evidence", action="append", default=[])
     args = parser.parse_args()
+    from .handoff import compact, checkpoint, recall_delta, attach_recall
+    if args.recall_evidence and not args.compact_handoff:
+        parser.error("recall requires compact handoff")
     if bool(args.worker_catalog) != bool(args.worker_catalog_sha256):
         parser.error("worker catalog and digest must be supplied together")
     catalog = {}
@@ -414,7 +418,7 @@ def main():
             if not existing_meter or args.continuation or args.resume_dec3:
                 raise ValueError("worker requires an existing campaign token budget and a separate state directory")
             from .worker_task import rank_key
-            print(json.dumps(rank_key(args.state, campaign_db, limit, roles["worker"], plan, task=args.worker_task)))
+            print(json.dumps(rank_key(args.state, campaign_db, limit, roles["worker"], plan, task=args.worker_task, launch_check=launcher.preflight)))
             return
         filtered = brief(base / "brief.md")
         commission = dict(
@@ -604,7 +608,7 @@ def main():
                 raise DispatchBlocked("token limit reached")
             worker_state = args.state / ("delegated-" + name)
             worker_state.mkdir(mode=0o700)
-            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=name, prediction=prediction, spec=catalog.get(name), catalog_pin=args.worker_catalog_sha256)
+            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=name, prediction=prediction, spec=catalog.get(name), catalog_pin=args.worker_catalog_sha256, launch_check=launcher.preflight)
             if result["state"] == "budget exhausted":
                 raise DispatchBlocked("token limit reached")
             artifact = result["artifact"]
@@ -628,6 +632,11 @@ def main():
                         campaign_db=campaign_db,
                         campaign_id=campaign_id,
                         emergency_max_calls=args.emergency_max_calls,
+                        lookup=recall_delta if args.compact_handoff else None,
+                        attach_lookup=attach_recall if args.compact_handoff else None,
+                        checkpoint_packet=checkpoint if args.compact_handoff else None,
+                        prepare_packet=(lambda packet: compact(packet,args.recall_evidence)) if args.compact_handoff else None,
+                        launch_check=launcher.preflight,
                         observe_planner=(lambda packet, account: plan(packet, account, roles["mastermind"])) if args.role_config else plan,
                         max_trials=3
                         if args.resume_dec3

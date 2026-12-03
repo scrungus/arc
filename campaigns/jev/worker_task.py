@@ -51,7 +51,7 @@ def evaluate(answer):
     }
 
 
-def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key", prediction=None, spec=None, catalog_pin=None):
+def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key", prediction=None, spec=None, catalog_pin=None, launch_check=None):
     from . import shortlist_patch, product_worker, task_catalog
     if spec is None and task not in ("rank-key", "shortlist-patch", "jev-cli-arity"):
         raise ValueError("unregistered worker task")
@@ -80,6 +80,8 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
 
         provenance = dict(catalog_sha256=catalog_pin, task_sha256=product_worker.sha(json.dumps(spec, sort_keys=True).encode())) if spec else {}
         record(dict(operation=operation, task=task, **provenance, **profile))
+        if launch_check:
+            launch_check(db, operation)
         if not token_usage.reserve(db, operation, limit, profile=profile,task_id=task_id):
             record({"state": "budget exhausted"})
             return {"state": "budget exhausted"}
@@ -89,6 +91,9 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
                 db, operation, receipt.get("thread"), receipt.get("usage")
             )
 
+        if launch_check:
+            from arc_lab.launcher import phase
+            account.launch_phase = lambda name, code: phase(db, operation, name, code)
         try:
             answer, receipt = invoke(packet, account, profile)
             record({"receipt": receipt})

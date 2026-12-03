@@ -223,7 +223,8 @@ class RoleProfiles(unittest.TestCase):
                         sys, "argv", ["commission", str(base), str(base / name), *flags]
                     ),
                     patch.object(commission, "brief", return_value="offline fixture"),
-                    patch.object(subprocess, "run", side_effect=fixture),
+                    patch.object(commission.launcher, "preflight"),
+                    patch.object(commission.launcher, "execute", side_effect=lambda args, data, record: fixture(args, input=data, capture_output=True, timeout=350)),
                     contextlib.redirect_stdout(out),
                 ):
                     commission.main()

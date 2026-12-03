@@ -8,12 +8,14 @@ if [ "$#" -gt 1 ]; then
   effort_pattern='^model_reasoning_effort="(none|minimal|low|medium|high|xhigh|max|ultra)"$'
   [[ "$5" =~ $effort_pattern ]] || exit 2
 fi
-case "$mode" in probe|device-login|smoke|plan) ;; *) exit 2 ;; esac
+case "$mode" in check-launcher|probe|device-login|smoke|plan) ;; *) exit 2 ;; esac
 umask 077
 src=$(cd "$(dirname "$0")" && pwd)
-bin=$(command -v codex)
+bin="$HOME/.local/bin/codex"
+test -f "$bin" && test -x "$bin" || exit 1
 pin=fd23df981d9e8453e0ce40dd40017ea0d171bc46d78e47dde3ce793ee31d9d63
 test "$(sha256sum "$bin" | cut -d' ' -f1)" = "$pin" || { echo 'unreviewed Codex binary'; exit 1; }
+if [ "$mode" = check-launcher ]; then exit 0; fi
 test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
 stage=$(mktemp -d)
 name=arc-check-$(cat /proc/sys/kernel/random/uuid)

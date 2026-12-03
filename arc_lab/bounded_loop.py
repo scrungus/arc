@@ -30,7 +30,7 @@ def digest(data):
 
 def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         token_limit=None, observe_planner=None, campaign_db=None, campaign_id=None,
-        emergency_max_calls=None, task_dispatch=None, predicted_dispatch=None):
+        emergency_max_calls=None, task_dispatch=None, predicted_dispatch=None, launch_check=None, prepare_packet=None, checkpoint_packet=None, lookup=None, attach_lookup=None):
     if not 1 <= max_calls <= 4 or not 0 <= max_trials <= 12:
         raise ValueError("invalid tranche limits")
     if emergency_max_calls is not None and emergency_max_calls < 1:
@@ -71,6 +71,11 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
     state = "budget exhausted"
     soft=campaign_db is not None and token_limit is not None and limit_policy.mode(usage_db)=="soft"
     closing_task=None
+    recalled_ids = set()
+    lookup_count = 0
+    lookup_receipts = set()
+    lookup_delta = None
+    decision_packet = None
     reviews = []
     turns = range(max_calls) if token_limit is None else count()
     if emergency_max_calls is not None:
@@ -98,10 +103,19 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
             packet["instructions"] += " For a task selection only, optionally supply closing_reason if its verified result will require a final scientific interpretation."
         if closing_task:
             packet=dict(task_id=closing_task, result=results[-1], instructions="Interpret only the verified result of this task. Return only a JSON object with choice=stop, rationale, alternatives and prediction. No dispatch or continuation.")
+        if prepare_packet:
+            packet = prepare_packet(packet)
+            if not closing_task and (lookup_delta is not None or recalled_ids):
+                packet = attach_lookup(packet, lookup_delta, recalled_ids)
+                lookup_delta = None
+            if not closing_task:
+                decision_packet = packet
         if time.time() - start > 800:
             raise TimeoutError("insufficient remaining wall time")
         operation = str(uuid4())
         profile = (commission.get("role_profiles", {}).get("mastermind") if isinstance(commission, dict) else None) or selection("mastermind")
+        if launch_check:
+            launch_check(usage_db, operation)
         if not token_usage.reserve(usage_db, operation, token_limit, profile=profile,task_id=closing_task,closing=bool(closing_task)):
             state = "token limit reached"
             break
@@ -112,6 +126,9 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         def account(receipt):
             return token_usage.observe(usage_db, operation, receipt.get("thread"), receipt.get("usage"))
 
+        if launch_check:
+            from .launcher import phase
+            account.launch_phase = lambda name, code: phase(usage_db, operation, name, code)
         if observe_planner:
             decision, receipt = observe_planner(packet, account)
         else:
@@ -135,6 +152,20 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
             if key!="stop":
                 record("closing_selection_denied",dict(task_id=closing_task))
             break
+        if lookup and key.startswith("recall:"):
+            if not accounted:
+                state = "Codex usage unknown"
+                break
+            if lookup_count >= 8:
+                state = "recall limit reached"
+                break
+            lookup_count += 1
+            lookup_delta = lookup(commission, packet, key, lookup_receipts)
+            lookup_receipts.add(lookup_delta["query_sha256"])
+            if lookup_delta["status"] == "found":
+                recalled_ids.add(lookup_delta["evidence_id"])
+            record("evidence_recall", {k:v for k,v in lookup_delta.items() if k!="values"})
+            continue
         if key == "stop":
             state = "stopped"
             break
@@ -197,6 +228,8 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         elapsed_s=round(time.time() - start, 2),
         state=state,
     )
+    if checkpoint_packet and decision_packet is not None:
+        report["compact_state"] = checkpoint_packet(decision_packet, results, commission)
     if "research_context" in commission:
         report["research_context"] = commission["research_context"]
     if campaign_id is not None:
