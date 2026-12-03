@@ -122,6 +122,14 @@ cp "$bin" "$stage/cli/codex"
 echo "$pin  $stage/cli/codex" | sha256sum -c --status
 cp "$src/source-edits.schema.json" "$stage/cli/"
 cp "$src/Containerfile.cli" "$stage/cli/Containerfile"
+if [[ -n "$snapshot" ]]; then
+ # Bundled gpt-6-luna exposes patching through functions.exec (code_mode_only).
+ # This is the official musl helper for the pinned rust-v0.173.0 release.
+ helper="$(dirname "$(readlink -f "$bin")")/codex-code-mode-host"
+ cp -- "$helper" "$stage/cli/codex-code-mode-host"
+ echo "ce6427e9edfadc3bf1fbc0c60b4724eff534e4dabd1193185897c87ce5838da8  $stage/cli/codex-code-mode-host" | sha256sum -c --status
+ echo 'COPY --chmod=0555 codex-code-mode-host /bin/codex-code-mode-host' >> "$stage/cli/Containerfile"
+fi
 cp "$src/Containerfile.proxy" "$stage/proxy/Containerfile"
 cp "$src/squid.conf" "$stage/proxy/"
 for kind in cli proxy; do
@@ -224,10 +232,14 @@ if [ "$mode" != probe ]; then
        writer=(podman run --pull=never --name "$name-cli" --network "$name" --dns none --no-hosts "${flags[@]}"
                --volume "$profile_mount" --volume "$name-work:/work" --env "HTTPS_PROXY=$proxy")
        rc=0
+       mkfifo "$stage/worker-stderr"
+       PYTHONPATH="$src/.." python3 -m arc_lab.snapshot_diagnostics <"$stage/worker-stderr" >"$stage/patch-error-count" &
+       counter=$!
        timeout 90 "${writer[@]}" -i "localhost/$name-cli" "${restrictions[@]}" \
           -c 'permissions.arc.filesystem={"/profile"="deny","/work/snapshot"="write"}' \
           -c 'default_permissions="arc"' -c 'forced_login_method="chatgpt"' -c 'model_provider="openai"' \
-          exec "${@:2}" --json --ephemeral --ignore-rules --ignore-user-config --skip-git-repo-check - >"$stage/events" || rc=$?
+          exec "${@:2}" --json --ephemeral --ignore-rules --ignore-user-config --skip-git-repo-check - >"$stage/events" 2>"$stage/worker-stderr" || rc=$?
+       wait "$counter" || rm -f "$stage/patch-error-count"
        PYTHONPATH="$src/.." python3 -c 'from pathlib import Path; from arc_lab.snapshot_run import record_exit; import sys; record_exit(Path(sys.argv[1]),Path(sys.argv[2]),int(sys.argv[3]))' "$root" "$stage/events" "$rc"
        [[ $rc = 0 ]] || exit "$rc"
        snapshot_collect "$base" "$stage/collector" "$root/artifact.partial"

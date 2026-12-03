@@ -31,11 +31,19 @@ def checkpoint(path, value):
 
 def record_exit(root, output, code):
     raw = output.read_bytes()
+    from .snapshot_diagnostics import summarize
+    events = []
     try:
-        receipt = usage(planner_events(raw), successful_exit=code == 0)
+        events = planner_events(raw)
+        receipt = usage(events, successful_exit=code == 0)
     except (TypeError, ValueError, KeyError):
         receipt = Usage()
+    try:
+        early = int((output.parent / "patch-error-count").read_text())
+    except (OSError, ValueError):
+        early = None
     checkpoint(root / "exit.json", dict(code=code, receipt=receipt.receipt_id,
+               tool_observations=summarize(events, early),
                counters=receipt.counters, output_sha=digest(raw)))
 
 
