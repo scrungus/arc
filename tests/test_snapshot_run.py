@@ -18,19 +18,19 @@ class InterruptedSnapshot(unittest.TestCase):
         events = [dict(type="thread.started", thread_id="synthetic"),
                   dict(type="turn.started"),
                   dict(type="turn.completed", usage=dict(input_tokens=5, output_tokens=3))]
-        for mode in ("ok", "after_exit", "timeout_after_exit", "timeout_before_exit"):
+        for mode in ("ok", "cleanup_failed", "after_exit", "timeout_after_exit", "timeout_before_exit"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
                 home = Path(tmp)
                 wrapper = home / "wrapper"
                 wrapper.write_text("""#!/bin/sh
 set -eu
-if [ "$1" = snapshot-clean ]; then echo clean >> "$HOME/clean"; exit; fi
+if [ "$1" = snapshot-clean ]; then echo clean >> "$HOME/clean"; test "$MODE" != cleanup_failed; exit; fi
 cat >/dev/null
 p="$HOME/.local/state/arc-snapshot-v1/$3"
 echo launched >> "$HOME/calls"
 if [ "$MODE" = timeout_before_exit ]; then sleep 8; fi
 cp "$HOME/receipt" "$p/exit.json"
-case "$MODE" in ok) echo after > "$p/artifact";; timeout_after_exit) sleep 8;; after_exit) kill -KILL $$;; esac
+case "$MODE" in ok|cleanup_failed) echo after > "$p/artifact";; timeout_after_exit) sleep 8;; after_exit) kill -KILL $$;; esac
 """)
                 wrapper.chmod(0o700)
                 output = home / "events"
@@ -55,7 +55,10 @@ case "$MODE" in ok) echo after > "$p/artifact";; timeout_after_exit) sleep 8;; a
                         self.assertEqual(run()[0]["source"], "after\n")
                     else:
                         with self.assertRaises(inference.Failure) as error: run()
-                        if mode != "timeout_before_exit": self.assertEqual(error.exception.subtype,"artifact_lost")
+                        if mode == "cleanup_failed":
+                            self.assertEqual(error.exception.kind,"snapshot_cleanup_or_exit")
+                        elif mode != "timeout_before_exit":
+                            self.assertEqual(error.exception.subtype,"artifact_lost")
                     with self.assertRaises(FileExistsError): run()
                 self.assertEqual((home/"calls").read_text(),"launched\n")
                 self.assertEqual((home/"clean").read_text(),"clean\n")

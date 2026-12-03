@@ -93,8 +93,12 @@ def execute(request, record, route):
         except ProcessLookupError:
             pass
         proc.wait()
-        result = subprocess.run([launcher.WRAPPER, "snapshot-clean", operation],
-                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, timeout=45)
+        try:
+            result = subprocess.run([launcher.WRAPPER, "snapshot-clean", operation],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, timeout=45)
+            clean = result.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            clean = False
     record("wrapper_exited", proc.returncode)
-    return outcome(root, context, result.returncode == 0)
+    return outcome(root, context, clean)
