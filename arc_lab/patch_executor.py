@@ -21,7 +21,7 @@ print(json.dumps(apply(packet['base'], packet['proposal']), ensure_ascii=True))
 """
 JOBS = "/apis/batch/v1/namespaces/arc/jobs"
 IMAGE = "docker.io/library/python@sha256:1475c4f5b6bcb7d35e57661d6f5d7429ec4041275633c15f2b49350ac898276d"
-CONTROLLER = "system:serviceaccount:arc-controller:arc-controller"
+CONTROLLER = "system:serviceaccount:arc-controller:arc-k3s-dispatch"
 
 
 class Rejected(RuntimeError):

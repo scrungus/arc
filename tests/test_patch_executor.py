@@ -90,7 +90,7 @@ class WorkerExecutor(unittest.TestCase):
             requests=[]
             def denied(method,path,body=None,**kw):
                 requests.append(path)
-                return dict(status=dict(userInfo=dict(username="unapproved")))
+                return dict(status=dict(userInfo=dict(username="system:serviceaccount:arc-controller:arc-controller")))
             with self.assertRaisesRegex(ValueError,"unapproved"):
                 e.kubernetes(str(uuid4()),b"{}",Path(temp),denied)
             self.assertEqual(len(requests),1)
