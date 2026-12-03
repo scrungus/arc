@@ -118,6 +118,9 @@ def compact(packet, recall=()):
               "state":facts,"history":snapshot,"delta":delta,
               "available":packet["available"],"instructions":packet["instructions"],
               "turn":packet["turn"],"reviews":packet.get("reviews",[])}
+    failure = c.get("prior_report", {}).get("failed_worker")
+    if failure:
+        result["failed_worker_as_evidence"] = {k:failure[k] for k in ("task","choice","worker","journal_sha256","reason")}
     if c.get("build_request_evidence"):
         result["build_request_as_evidence"] = c["build_request_evidence"]
     if set(packet)-{"commission","available","instructions","turn","reviews","results"}:

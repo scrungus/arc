@@ -223,3 +223,16 @@ This takes the commission writer lock, verifies the journal hashes and predecess
 When a serial metered planner selects an enabled catalog worker on its last allowed call, ARC checkpoints the selection before starting the worker. The report includes the task ID, exact task manifest, catalog digest, prediction and decision digest. Resume the same commission or launch a fresh compact continuation from its completed checkpoint with the same worker approval. ARC dispatches the worker first, runs its registered evaluator and produces a checkpoint without another planner call. Use that checkpoint for subsequent planning.
 
 If approval, budget or receipt checks fail, the worker stays queued. A crash after the exclusive dispatch claim requires reconciliation. ARC never retries an ambiguous worker. A recorded outcome is reusable from either continuation without another charge or evaluation. A product build request recorded through `specify_build` is research evidence. The compact handoff surfaces the requested behavior and missing executable binding for the next planner.
+
+### Recovering a stopped serial worker with no candidate
+
+When the provider reports final usage but its final answer fails the structured-output contract, ARC retains the receipt and output digest, records a terminal failure and passes the failure to the next planner. There is no candidate to promote.
+
+For a legacy interrupted serial catalog task, inspect the exact task, operation and journal checksum under the campaign and tranche locks. Run the same command with `--apply` only after the inspection succeeds.
+
+```sh
+python3 -m campaigns.jev.recover_unusable "$base" "$tranche" \
+  --task "$task" --worker "$worker" --journal-sha256 "$journal_sha"
+```
+
+Recovery requires a terminated runner, a verified planner selection, linked settled role receipts, an unsuccessful worker journal that ended before candidate evaluation, and a workspace containing only that journal. A generic legacy failure establishes that the invocation returned no candidate. Its exact parser error and output digest may be unavailable. Recovery preserves all charges and creates a failed checkpoint that can be used as a compact predecessor.

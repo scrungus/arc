@@ -93,5 +93,5 @@ class Codex:
                 raise ValueError
             value = json.loads(message)
         except (AttributeError, KeyError, IndexError, TypeError, ValueError):
-            raise Failure("invalid_output", observed) from None
+            raise Failure("invalid_output", observed, output_sha=digest(proc.stdout)) from None
         return Result(value, observed, digest(proc.stdout))

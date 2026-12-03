@@ -118,6 +118,18 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
                 artifact = evaluate(answer) if task == "rank-key" else shortlist_patch.evaluate(answer, state)
         except Exception as exc:
             from arc_lab.bounded_loop import WorkerRejected
+            from arc_lab.inference import Failure
+            import re
+            if (isinstance(exc, Failure) and exc.kind == "invalid_output"
+                    and re.fullmatch("[a-f0-9]{64}", exc.output_sha or "")
+                    and exc.usage.final and exc.usage.receipt_id and token_usage.counts(exc.usage.counters)
+                    and db.execute("SELECT thread,input_total,output_total FROM codex_attempts WHERE operation=?",(operation,)).fetchone()
+                    == (exc.usage.receipt_id,*token_usage.counts(exc.usage.counters))
+                    and set(state.iterdir()) == {path}):
+                from arc_lab.bounded_loop import digest
+                record(dict(state="failed",reason="invalid structured worker output",operation=operation,
+                            task_id=task_id,output_sha=exc.output_sha))
+                raise WorkerRejected(operation,exc.output_sha,digest(path.read_bytes()),"invalid structured worker output") from None
             if not isinstance(exc, WorkerRejected):
                 record({"state": "failed", "reason": type(exc).__name__})
             raise
