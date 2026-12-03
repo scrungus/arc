@@ -14,8 +14,9 @@ import re
 import sqlite3
 import subprocess
 import tempfile
-from arc_lab.bounded_loop import run, encode, digest
+from arc_lab.bounded_loop import DispatchBlocked, run, encode, digest
 from arc_lab.token_usage import campaign_scope, exec_receipt
+from arc_lab.role_profiles import selection, profiles, cli_args
 from .direction import profile, winnow, replay
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -56,11 +57,12 @@ def planner_events(output):
     return events
 
 
-def plan(packet, account):
+def plan(packet, account, profile=None):
+    profile = profile or selection("mastermind")
     data = encode(packet)
     try:
         proc = subprocess.run(
-            [ROOT / "runner/preflight", "plan"],
+            [ROOT / "runner/preflight", "plan", *cli_args(profile)],
             input=data,
             capture_output=True,
             timeout=350,
@@ -72,10 +74,10 @@ def plan(packet, account):
             events = planner_events(exc.stdout or b"")
         except (ValueError, UnicodeDecodeError):
             events = []
-        account(exec_receipt(events))
+        account({**profile, **exec_receipt(events)})
         raise
     events = planner_events(proc.stdout)
-    receipt = exec_receipt(events)
+    receipt = {**profile, **exec_receipt(events)}
     account(receipt)
     if proc.returncode:
         raise RuntimeError(
@@ -331,7 +333,16 @@ def main():
     parser.add_argument("--dry-scan", action="store_true")
     parser.add_argument("--token-limit", type=int, help="persistent ARC campaign token admission limit (input + output)")
     parser.add_argument("--emergency-max-calls", type=int, help="optional per-tranche planner safety stop")
+    parser.add_argument("--role-config", type=Path, help="JSON with independent mastermind and worker model/effort pairs")
+    parser.add_argument("--worker-task", choices=["rank-key"], help="separately admit one offline-evaluated coding artifact")
+    parser.add_argument("--enable-worker-task", choices=["rank-key"],
+                        help="allow the mastermind to delegate this fixed task once in this tranche")
     args = parser.parse_args()
+    if args.enable_worker_task and (args.worker_task or args.dry_scan):
+        parser.error("enable delegation only for a commission run")
+    if args.worker_task and (args.dry_scan or args.emergency_max_calls is not None):
+        parser.error("worker task is a separate single admission")
+    roles = profiles(args.role_config)
     if args.emergency_max_calls is not None and args.emergency_max_calls < 1:
         parser.error("--emergency-max-calls must be positive")
     if args.token_limit is not None and args.token_limit < 0:
@@ -368,6 +379,12 @@ def main():
             campaign_id, limit = campaign_scope(campaign_db, args.token_limit)
         lock = stack.enter_context((args.state / "lock").open("a"))
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.worker_task:
+            if not existing_meter or args.continuation or args.resume_dec3:
+                raise ValueError("worker requires an existing campaign token budget and a separate state directory")
+            from .worker_task import rank_key
+            print(json.dumps(rank_key(args.state, campaign_db, limit, roles["worker"], plan)))
+            return
         filtered = brief(base / "brief.md")
         commission = dict(
             original_sha256=ORIGINAL,
@@ -376,6 +393,8 @@ def main():
             status="Already provisioned: fixed Winnow E4B Q8_0, Ollaya v0.18.0 and checked adapters. Do not rebuild evaluator/environment or reselect model. CPU exact cache passed false/reopen/version/error checks. Directional dev: Decima 12/36, Laya 19/36, Winnow 35/36 and 11/12 full triples. Cross-encoder CPU/GPU parity on eight development pairs only. Fixed-cache single run on 96 two-candidate queries: direct p50/p95 79.981/82.648ms vs cached .076/42.792ms, 162/192 hits. Unique control direct 79.903/82.632ms vs cache 80.168/82.386ms, zero hits. No retrieval or holdout quality established. H1-H6 remain open at general workload level.",
             bounds="Sealed holdout, two planner calls, two serial experiments max, 240s worker deadline per GPU job, 1200s total; no purchases, exploration tools, new models or environment setup.",
         )
+        if args.role_config:
+            commission["role_profiles"]=roles
         menu = dict(MENU)
         if args.continuation:
             prior = stack.enter_context(closing(sqlite3.connect(
@@ -470,6 +489,11 @@ def main():
             menu["shared_scan"] = (
                 "Prior planner's requested fixed-corpus development sweep. Six disjoint hash-selected training queries on the SAME 24 documents including their known positives plus hash-sampled others; compare BM25 and frozen Winnow reranking with binary-qrel nDCG@10 and scorer-relative coverage at 3/6/12/24. 144 fixed calls, no new labels, no holdout."
             )
+        if args.enable_worker_task:
+            if not existing_meter and args.token_limit is None:
+                raise ValueError("automatic delegation requires a shared campaign token budget")
+            menu["worker:rank-key"] = "Commission a worker to author a ranking-key expression and independently verify sort direction and tie behavior on the fixed synthetic fixture."
+            commission["enabled_worker_task"] = args.enable_worker_task
         if bootstrap:
             state_path = str(args.state.resolve())
             if existing_meter:
@@ -494,7 +518,30 @@ def main():
                 commission["budget_reconciliation"] = commission["budget_reconciliation"].replace(
                     "four planner calls, ", "")
             commission["planner_budget"] = "Planner admission uses the shared campaign token budget."
-        with sqlite3.connect(args.state / "loop.db") as db:
+        def dispatch_selected(key):
+            if key != "worker:rank-key":
+                return dispatch(key, base)
+            if args.enable_worker_task != "rank-key" or campaign_db is None or limit is None:
+                raise ValueError("worker delegation disabled")
+            from .worker_task import rank_key
+            from arc_lab.token_usage import summary
+            usage = summary(campaign_db)
+            if usage["unknown_attempts"]:
+                raise DispatchBlocked("Codex usage unknown")
+            if usage["known_tokens"] >= limit:
+                raise DispatchBlocked("token limit reached")
+            worker_state = args.state / "delegated-rank-key"
+            worker_state.mkdir(mode=0o700)
+            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan)
+            if result["state"] == "budget exhausted":
+                raise DispatchBlocked("token limit reached")
+            artifact = result["artifact"]
+            # Only evaluator-controlled metadata enters the mastermind packet.
+            return result, dict(verdict="passed", evaluator=artifact["evaluator"],
+                                cases=artifact["cases"], operation=result["operation"],
+                                artifact_sha256=digest(encode(artifact)))
+
+        with closing(sqlite3.connect(args.state / "loop.db")) as db, db:
             print(
                 json.dumps(
                     run(
@@ -502,12 +549,12 @@ def main():
                         commission,
                         menu,
                         None,
-                        lambda key: dispatch(key, base),
+                        dispatch_selected,
                         token_limit=limit,
                         campaign_db=campaign_db,
                         campaign_id=campaign_id,
                         emergency_max_calls=args.emergency_max_calls,
-                        observe_planner=plan,
+                        observe_planner=(lambda packet, account: plan(packet, account, roles["mastermind"])) if args.role_config else plan,
                         max_trials=3
                         if args.resume_dec3
                         else 1

@@ -2,6 +2,12 @@
 # Production login stays disabled unless every required boundary passes.
 set -eu
 mode=${1:-probe}
+if [ "$#" -gt 1 ]; then
+  # Only these two exec settings may cross the wrapper boundary.
+  [[ "$mode" == plan && "$#" == 5 && "$2" == --model && "$3" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$ && "$4" == -c ]] || exit 2
+  effort_pattern='^model_reasoning_effort="(none|minimal|low|medium|high|xhigh|max|ultra)"$'
+  [[ "$5" =~ $effort_pattern ]] || exit 2
+fi
 case "$mode" in probe|device-login|smoke|plan) ;; *) exit 2 ;; esac
 umask 077
 src=$(cd "$(dirname "$0")" && pwd)
@@ -127,7 +133,7 @@ if [ "$mode" != probe ]; then
    status=$("${auth[@]}" "localhost/$name-cli" login status 2>&1)
    grep -Eqi '^Logged in (using|with) ChatGPT$' <<<"$status" || exit 1
    if [ "$mode" = plan ]; then
-     timeout 90 "${auth[@]}" -i "localhost/$name-cli" "${restrictions[@]}" -c 'default_permissions="arc"' -c 'forced_login_method="chatgpt"' -c 'model_provider="openai"' exec --json --ephemeral --ignore-rules --ignore-user-config --skip-git-repo-check -
+     timeout 90 "${auth[@]}" -i "localhost/$name-cli" "${restrictions[@]}" -c 'default_permissions="arc"' -c 'forced_login_method="chatgpt"' -c 'model_provider="openai"' exec "${@:2}" --json --ephemeral --ignore-rules --ignore-user-config --skip-git-repo-check -
      exit
    fi
    timeout 60 "${auth[@]}" "localhost/$name-cli" "${restrictions[@]}" -c 'default_permissions="arc"' \
