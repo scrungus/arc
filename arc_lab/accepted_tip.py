@@ -33,6 +33,8 @@ class AcceptedTip:
                     id TEXT PRIMARY KEY, base TEXT NOT NULL, policy TEXT NOT NULL,
                     state TEXT NOT NULL, parent TEXT, candidate TEXT, patch TEXT,
                     receipt TEXT, resolves TEXT)""")
+                self.db.execute("""CREATE TABLE IF NOT EXISTS original_grades (
+                    job TEXT PRIMARY KEY, candidate TEXT NOT NULL, passed INTEGER, receipt TEXT)""")
                 row = self.db.execute("SELECT pin FROM origin").fetchone()
                 if row and row[0] != start:
                     raise ValueError("campaign origin mismatch")
@@ -58,7 +60,11 @@ class AcceptedTip:
         row = self.db.execute("SELECT * FROM jobs WHERE id=?", (job,)).fetchone()
         if row is None:
             raise ValueError("unregistered job")
-        return dict(row)
+        entry = dict(row)
+        proof = self.db.execute("SELECT candidate,passed,receipt FROM original_grades WHERE job=?", (job,)).fetchone()
+        if proof:
+            entry["original_grade"] = dict(proof)
+        return entry
 
     def reconcile(self):
         for row in self.db.execute("SELECT * FROM jobs WHERE state='publishing'").fetchall():
@@ -127,6 +133,26 @@ class AcceptedTip:
                 out.write(self.git("cat-file", "blob", oid))
             path.chmod(0o700 if mode == "100755" else 0o600)
 
+    def candidate_commit(self,parent,objects):
+        tree = self.git("rev-parse", parent+"^{tree}").decode().strip()
+        def replace(tree, prefix, changes):
+            entries = self.git("ls-tree", "-z", tree).split(b"\0")[:-1]
+            result = []
+            for line in entries:
+                meta, name = line.split(b"\t", 1)
+                mode, kind, oid = meta.decode().split()
+                path = prefix + name.decode()
+                if path in changes:
+                    oid = changes[path]
+                elif kind == "tree" and any(p.startswith(path+"/") for p in changes):
+                    oid = replace(oid, path+"/", changes)
+                result.append(f"{mode} {kind} {oid}\t".encode()+name+b"\0")
+            return self.git("mktree", "-z", data=b"".join(result)).decode().strip()
+        tree = replace(tree, "", objects)
+        candidate = self.git("-c","user.name=ARC","-c","user.email=arc@localhost",
+                             "commit-tree",tree,"-p",parent,"-m","ARC campaign candidate").decode().strip()
+        return candidate
+
     def finish(self, job, edits, grade):
         """Trusted collector supplies changed regular-file bytes. grade runs outside worker."""
         with self.lock():
@@ -150,7 +176,8 @@ class AcceptedTip:
             if entry["state"] != "admitted":
                 if entry["patch"] != patch:
                     raise ValueError("artifact replay mismatch")
-                return entry
+                if entry["state"] != "base_passed":
+                    return entry
             # Keep the original worker blobs reachable, including conflict inputs.
             anchor = hashlib.sha256(job.encode()).hexdigest()
             for path, oid in objects.items():
@@ -181,23 +208,22 @@ class AcceptedTip:
                         self.db.execute("UPDATE jobs SET state='conflict',parent=?,patch=? WHERE id=?",
                                         (parent, patch, job))
                     return self.job(job)
-            tree = self.git("rev-parse", parent+"^{tree}").decode().strip()
-            def replace(tree, prefix, changes):
-                entries = self.git("ls-tree", "-z", tree).split(b"\0")[:-1]
-                result = []
-                for line in entries:
-                    meta, name = line.split(b"\t", 1)
-                    mode, kind, oid = meta.decode().split()
-                    path = prefix + name.decode()
-                    if path in changes:
-                        oid = changes[path]
-                    elif kind == "tree" and any(p.startswith(path+"/") for p in changes):
-                        oid = replace(oid, path+"/", changes)
-                    result.append(f"{mode} {kind} {oid}\t".encode()+name+b"\0")
-                return self.git("mktree", "-z", data=b"".join(result)).decode().strip()
-            tree = replace(tree, "", objects)
-            candidate = self.git("-c","user.name=ARC","-c","user.email=arc@localhost",
-                                 "commit-tree",tree,"-p",parent,"-m","ARC campaign candidate").decode().strip()
+            if parent != entry["base"] and entry["state"] != "base_passed":
+                original = self.candidate_commit(entry["base"],json.loads(patch))
+                self.git("update-ref","refs/arc/originals/"+anchor,original)
+                with self.db:
+                    self.db.execute("INSERT INTO original_grades(job,candidate) VALUES(?,?)",(job,original))
+                    self.db.execute("UPDATE jobs SET state='grading_base',patch=? WHERE id=?",(patch,job))
+                passed, receipt = grade(original,evaluator)
+                if type(passed) is not bool or not re.fullmatch("[0-9a-f]{64}", receipt):
+                    raise ValueError("invalid original grade receipt")
+                with self.db:
+                    self.db.execute("UPDATE original_grades SET passed=?,receipt=? WHERE job=?",(int(passed),receipt,job))
+                    self.db.execute("UPDATE jobs SET state=?,parent=?,candidate=?,receipt=? WHERE id=?",
+                                    ("base_passed" if passed else "rejected", entry["base"],original,receipt,job))
+                if not passed:
+                    return self.job(job)
+            candidate = self.candidate_commit(parent, objects)
             # Keep candidate reachable even on rejection or process death during grading.
             anchor = hashlib.sha256(job.encode()).hexdigest()
             self.git("update-ref", "refs/arc/candidates/"+anchor, candidate)

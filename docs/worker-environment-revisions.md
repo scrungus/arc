@@ -68,3 +68,11 @@ checkout of the reviewed commit. Activation requires an independently graded
 commit and a receipt bound to a fresh challenge and the proposed profile digest.
 A concurrent profile change invalidates the approval. Existing jobs retain
 their bound revision. Rejection takes the same proposal ID and reason.
+
+When a clean merge needs rebasing, the journal keeps the candidate and verdict
+on the worker's original base, then records the separate assembled-tree grade.
+A failing assembled invariant leaves the accepted ref unchanged even if both
+workers' individual grades passed. For operator approval the rootless smoke
+also runs a locked offline build and the named `operator_probe::locked_binary_runs`
+integration test in the pinned Rust image. That test runs the compiled binary
+and emits its completion marker only after checking its output.

@@ -108,6 +108,6 @@ def evaluate(store, job, answer, *, forbid_unsafe=False):
         return passed, product.sha(json.dumps(receipt,sort_keys=True).encode())
     row = store.finish(job,{product.PATH:answer["source"].encode()},grade)
     return dict(verdict="passed" if row["state"]=="accepted" else "failed", progression=row["state"],
-                base=row["base"], parent=row["parent"], candidate=row["candidate"], receipt=row["receipt"],
+                base=row["base"], parent=row["parent"], original_grade=row.get("original_grade"), candidate=row["candidate"], receipt=row["receipt"],
                 patch_sha256=product.sha(row["patch"].encode()), evaluator="jev-cli-arity@1",
                 evaluator_sha256=json.loads(entry["policy"])[1],cases=3)

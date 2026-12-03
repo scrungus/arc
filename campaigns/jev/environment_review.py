@@ -73,6 +73,9 @@ def verify_smoke(output, revision, release, nonce):
     if len(matches)!=1 or matches[0].get("revision")!=revision or matches[0].get("nonce")!=nonce:
         raise ValueError("missing or mismatched worker smoke")
     proof=matches[0]
+    if (proof.get("locked_build") is not True or proof.get("executed_test")!="operator_probe::locked_binary_runs"
+            or proof.get("rust_image")!=accepted_arity.product.IMAGE):
+        raise ValueError("missing pinned offline build or named test evidence")
     for key in ("accepted_commit","evaluation"):
         if not re.fullmatch("[a-f0-9]{"+("40" if key=="accepted_commit" else "64")+"}",proof.get(key,"")):
             raise ValueError("incomplete independent worker evidence")

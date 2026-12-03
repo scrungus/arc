@@ -26,9 +26,11 @@ class Environment(unittest.TestCase):
     def test_untrusted_or_stale_smoke_is_refused(self):
         import json
         from campaigns.jev.environment_review import verify_smoke
-        proof=dict(revision="1"*64,nonce="fresh",accepted_commit="2"*40,evaluation="3"*64)
+        from campaigns.jev.product_worker import IMAGE
+        proof=dict(revision="1"*64,nonce="fresh",accepted_commit="2"*40,evaluation="3"*64,
+                   locked_build=True,executed_test="operator_probe::locked_binary_runs",rust_image=IMAGE)
         good="ARC_SMOKE "+json.dumps(proof)
         for output in ("",good+"\n"+good,good.replace("fresh","old"),
-                       good.replace("1"*64,"9"*64),good.replace("3"*64,"PASS")):
+                       good.replace("1"*64,"9"*64),good.replace("3"*64,"PASS"),good.replace("locked_binary_runs","no_tests")):
             with self.assertRaises(ValueError):
                 verify_smoke(output,proof["revision"],"4"*40,"fresh")

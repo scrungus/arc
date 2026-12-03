@@ -120,6 +120,17 @@ if os.environ["ARC_TEST_SCENARIO"]=="async":
  path=repo/"src/main.rs"; path.write_text("// Synthetic Rust fixture.\n"+"// padding\n"*10+path.read_text())
 (repo/"Cargo.toml").write_text('[package]\nname="jev-engine"\nversion="0.1.0"\nedition="2021"\n')
 (repo/"Cargo.lock").write_text('version = 4\n[[package]]\nname = "jev-engine"\nversion = "0.1.0"\n')
+if os.environ.get("ARC_REVIEW_NONCE"):
+ (repo/"tests").mkdir()
+ (repo/"tests/operator_probe.rs").write_text(r'''#[test]
+fn locked_binary_runs() {
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_jev-engine"))
+        .arg("/tmp/arc-review-test.db").output().unwrap();
+    assert!(result.status.success());
+    assert_eq!(std::str::from_utf8(&result.stdout).unwrap().trim(), r#"{"documents":0,"relations":0}"#);
+    std::fs::write("/tmp/arc-review-tested", "locked_binary_runs").unwrap();
+}
+''')
 def git(*args):
  return subprocess.check_output(["git","-C",repo,*args]).decode().strip()
 git("init","-q");git("add",".");git("-c","user.name=Fixture","-c","user.email=fixture@localhost","commit","-qm","seed")
@@ -186,8 +197,20 @@ with patch.object(launcher,"WRAPPER",st/"wrapper"),patch.object(commission,"brie
     assert meter.execute("SELECT count(*) FROM codex_roles WHERE role='worker'").fetchone()[0]==idx+1
     if idx==1 and os.environ.get("ARC_REVIEW_NONCE"):
      revision=store.db.execute("SELECT revision FROM job_environments WHERE job=(SELECT id FROM jobs WHERE candidate=?)",(art["candidate"],)).fetchone()[0]
+     checkout={name:store.git("cat-file","blob",oid) for name,(_,oid) in store.files(art["candidate"]).items()}
+     check_script="""set -eu
+cd /tmp
+tar xf -
+cd src
+export HOME=/tmp CARGO_HOME=/tmp/cargo
+cargo build --offline --locked -q
+cargo test --offline --locked --test operator_probe -- --exact locked_binary_runs >&2
+test "$(cat /tmp/arc-review-tested)" = locked_binary_runs
+printf '%s' verified
+"""
+     assert product_worker.check(checkout,{},script=check_script)=="verified"
      print("ARC_SMOKE "+json.dumps(dict(revision=revision,nonce=os.environ["ARC_REVIEW_NONCE"],
-         accepted_commit=art["candidate"],evaluation=art["receipt"])))
+         accepted_commit=art["candidate"],evaluation=art["receipt"],locked_build=True,executed_test="operator_probe::locked_binary_runs",rust_image=product_worker.IMAGE)))
     parent=art["candidate"]
     assert parent==store.tip() and art["parent"]==art["base"]
     print("PASS commission planner selection, pinned CLI edit, cargo check, independent grade, parent",idx+1,"fixture tokens",token_usage.summary(meter)["known_tokens"])
