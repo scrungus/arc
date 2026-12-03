@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "job-field-scope",
+      "field": "scope",
+      "objective": "Reject whitespace-only scope values on upsert while preserving nonblank inputs.",
+      "repository": "scrungus/jev-engine",
+      "revision": "6f940196f8ac5a14dbe9046d19c414fcd7ba6d51",
+      "allowed_paths": [
+        "src/lib.rs"
+      ],
+      "evaluator": "jev-nonblank-field@1",
+      "evaluator_sha256": "0532f7dda65bb8e03fd8cb1998c1b996236ba18ff5eafe3fe3303e805f215482"
+    },
+    {
+      "id": "job-field-id",
+      "field": "id",
+      "objective": "Reject whitespace-only id values on upsert while preserving nonblank inputs.",
+      "repository": "scrungus/jev-engine",
+      "revision": "6f940196f8ac5a14dbe9046d19c414fcd7ba6d51",
+      "allowed_paths": [
+        "src/lib.rs"
+      ],
+      "evaluator": "jev-nonblank-field@1",
+      "evaluator_sha256": "0532f7dda65bb8e03fd8cb1998c1b996236ba18ff5eafe3fe3303e805f215482"
+    },
+    {
+      "id": "job-cli-arity",
+      "objective": "Reject surplus database arguments before opening the database and preserve valid CLI invocations.",
+      "repository": "scrungus/jev-engine",
+      "revision": "6f940196f8ac5a14dbe9046d19c414fcd7ba6d51",
+      "allowed_paths": [
+        "src/main.rs"
+      ],
+      "evaluator": "jev-cli-arity@1",
+      "evaluator_sha256": "7c2d603c6249931779b99ffa3803cfccac26b0f680e142863c52b1207c1ae748"
+    }
+  ]
+}

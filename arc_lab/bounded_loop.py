@@ -14,6 +14,12 @@ class DispatchBlocked(Exception):
     """A separately metered dispatch was denied before launch."""
 
 
+class WorkerRejected(ValueError):
+    def __init__(self, worker, output_sha, journal_sha, reason):
+        super().__init__(reason)
+        self.audit = (worker, output_sha, journal_sha, reason)
+
+
 def encode(obj):
     return json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()
 
@@ -24,7 +30,7 @@ def digest(data):
 
 def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         token_limit=None, observe_planner=None, campaign_db=None, campaign_id=None,
-        emergency_max_calls=None, task_dispatch=None):
+        emergency_max_calls=None, task_dispatch=None, predicted_dispatch=None):
     if not 1 <= max_calls <= 4 or not 0 <= max_trials <= 12:
         raise ValueError("invalid tranche limits")
     if emergency_max_calls is not None and emergency_max_calls < 1:
@@ -152,7 +158,17 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
             break
         record("experiment_reserved", dict(choice=key, turn=turn + 1,task_id=task_id))
         try:
-            raw, summary = task_dispatch(key,task_id) if soft and task_dispatch else dispatch(key)
+            if predicted_dispatch:
+                raw, summary = predicted_dispatch(key, task_id, decision["prediction"])
+            else:
+                raw, summary = task_dispatch(key,task_id) if soft and task_dispatch else dispatch(key)
+        except WorkerRejected as exc:
+            if soft:
+                limit_policy.reject_worker(usage_db, task_id, key, *exc.audit)
+            record("worker_failed", dict(task_id=task_id or operation, worker=exc.audit[0],
+                                         output_sha=exc.audit[1], journal_sha=exc.audit[2], reason=exc.audit[3]))
+            state = "worker artifact rejected"
+            break
         except DispatchBlocked as exc:
             state = str(exc)
             record("dispatch_blocked", dict(choice=key, reason=state))
@@ -181,6 +197,8 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         elapsed_s=round(time.time() - start, 2),
         state=state,
     )
+    if "research_context" in commission:
+        report["research_context"] = commission["research_context"]
     if campaign_id is not None:
         report["campaign_id"] = campaign_id
         report["token_limit_mode"] = "soft" if soft else "hard"

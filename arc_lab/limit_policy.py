@@ -94,3 +94,35 @@ def finish(db, task):
             "UPDATE limit_tasks SET finished=1 WHERE id=? AND evidence IS NOT NULL",
             (task,),
         )
+
+
+def reject_worker(db, task, choice, worker, output_sha, journal_sha, reason):
+    """Close exactly one settled delegation, recording failure independently of evidence."""
+    import re
+    if not all(isinstance(v, str) and re.fullmatch("[0-9a-f]{64}", v) for v in (output_sha, journal_sha)):
+        raise ValueError("invalid failure provenance")
+    entry = (task, worker, choice, output_sha, journal_sha, reason)
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        if token_usage.summary(db)["unknown_attempts"]:
+            raise ValueError("unresolved usage")
+        db.execute("""CREATE TABLE IF NOT EXISTS worker_failures (
+            task TEXT PRIMARY KEY, worker TEXT UNIQUE, choice TEXT, output_sha TEXT,
+            journal_sha TEXT, reason TEXT)""")
+        old = db.execute("SELECT * FROM worker_failures WHERE task=?", (task,)).fetchone()
+        if old == entry and active(db) is None:
+            return "already failed"
+        if old or active(db) != (task,):
+            raise ValueError("task mismatch")
+        linked = db.execute("SELECT task_id FROM limit_task_operations WHERE operation=?", (worker,)).fetchone()
+        for operation, role in ((worker, "worker"), (task, "mastermind")):
+            receipt = db.execute("""SELECT role,thread,input_total,output_total FROM codex_roles
+                JOIN codex_attempts USING(operation) WHERE operation=?""", (operation,)).fetchone()
+            if not receipt or receipt[0] != role or not receipt[1] or None in receipt[2:]:
+                raise ValueError("missing settled role receipt")
+        if linked != (task,) or db.execute("""UPDATE limit_tasks SET finished=1
+            WHERE id=? AND choice=? AND finished=0 AND evidence IS NULL AND closing_operation IS NULL""",
+            (task, choice)).rowcount != 1:
+            raise ValueError("task cannot be failed")
+        db.execute("INSERT INTO worker_failures VALUES(?,?,?,?,?,?)", entry)
+    return "failed"

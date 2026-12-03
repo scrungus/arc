@@ -202,3 +202,88 @@ python -m campaigns.jev.commission "$PILOT" "$PILOT" --set-token-limit-mode soft
 This standalone command acquires the commission's nonblocking exclusive base lock, checks the existing amount, appends a policy event and exits. The second positional path is unused. Its JSON receipt identifies the campaign, unchanged limit, known usage, unknown attempts and selected mode. A busy lock, active task, unknown usage or mismatched expected amount prevents the change. Use the same command with `hard` to switch back. Subsequent launches across state directories must use the policy-aware controller.
 
 Counts arrive after Codex returns. Neither mode guarantees a literal mid-call cap. At or above the limit a fresh turn or task cannot start. Hard mode settles an admitted call and uses the local evaluator and report. In soft mode an experiment selected and admitted below the cap gets a durable task ID. If an admitted worker reaches the limit, its existing dispatch can finish verification. Only if the planner requested an interpretation with a reason before dispatch and the verified evidence is available may one closing mastermind call exceed the cap. Its input contains that task ID and verified result, its only accepted action is stop, and its actual usage is charged normally. Existing time and emergency call limits still apply. No extra worker, experiment or subsequent continuation is authorized. An interrupted or ambiguous reservation is never automatically retried.
+
+For an implementation task, pass `--worker-only --enable-worker-task shortlist-patch` to
+`python -m campaigns.jev.commission` with your metered campaign and role config.
+The mastermind may select a separate worker session to edit one registered SQL
+file. The worker receives its pinned source in the packet and returns a scoped
+replacement. The controller materializes it in a disposable directory and saves
+`candidate.patch` in the tranche. An independent read-only SQLite fixture tests
+six budgets. The next mastermind turn receives the verdict and hashes. Neither
+role needs a checkout mount or a shell. Existing fixed benchmarks still execute
+deterministically. The homelab operator session is outside this loop.
+
+### Product worker pilot
+
+`jev-cli-arity` offers a fixed engineering task against standalone Jev Engine revision
+`6f940196f8ac5a14dbe9046d19c414fcd7ba6d51`. The mastermind selects the task
+and supplies its predicted outcome. A separate worker receives the real
+`src/main.rs` and proposes a structured Rust guard. The deterministic controller
+applies that edit to the pinned Git archive. No model receives a mount or shell.
+The independent controller builds and tests both revisions in separate offline
+containers and checks CLI behavior for zero, one and two database arguments.
+Only the one-file diff, receipts and evaluator provenance are retained in the
+private tranche. Applying the candidate to the product requires separate review.
+
+At a coordinated idle boundary, with the existing budget and role config:
+
+```sh
+export ARC_JEV_PRODUCT_REPO=/path/to/operator-owned/jev-engine
+export ARC_JEV_VENDOR=/path/to/verified/jev-engine-build-vendor
+export ARC_JEV_CONTAINER=podman
+python -m campaigns.jev.commission "$CAMPAIGN" "$FRESH_TRANCHE" \
+  --continuation "$PREDECESSOR/loop.db" --role-config "$ROLES" --enable-worker-task jev-cli-arity --worker-only \
+  --emergency-max-calls 2
+```
+
+Allow for two mastermind calls and one worker against the shared token meter.
+Use the existing predecessor/continuation arguments when continuing a metered
+tranche. Prestage the pinned Rust image. Build the locked vendor tree once with
+`python -m campaigns.jev.prepare_product_vendor "$ARC_JEV_VENDOR"` using a new destination
+and the pinned product checkout. The evaluator verifies its complete digest (see
+`product_worker.py`); evaluation uses a read-only, nonroot container with no
+network, host mounts or runtime socket and 2 CPUs, 2 GiB memory and a
+180-second deadline per build. The controller needs access to the operator's
+container runtime. The offline transport test uses `ARC_RUN_PRODUCT_FIXTURE=1`
+with the same three environment variables and the pinned CLI on PATH.
+
+A settled product artifact that fails the registered Rust admission or acceptance
+gate ends its tranche as `worker artifact rejected`. The audit links the task
+ID, worker operation, output and journal digests. Failed work has no promoted
+evidence or interpretation allowance. Unknown usage still blocks admission.
+For the legacy `metered-42-worker` validation failure only, use
+`python -m campaigns.jev.recover_worker "$CAMPAIGN" --journal-sha256 "$VERIFIED_DIGEST"`.
+The command verifies both locks, runner termination, journal, task linkage and
+settled receipts. Replaying the same recovery makes no provider call.
+
+### Mixed research and implementation
+
+At the next approved tranche boundary, the same commission command can offer
+deterministic experiments and individually named product jobs together:
+
+```sh
+python -m campaigns.jev.commission "$CAMPAIGN" "$FRESH_TRANCHE" \
+  --continuation "$PREDECESSOR/loop.db" --role-config "$ROLES" \
+  --worker-catalog campaigns/jev/worker-catalog.json \
+  --worker-catalog-sha256 3ca807a02350ec10bd82398801376045251c8cd785b7bfe2d2e44dfd4b18f3b0 \
+  --emergency-max-calls 2
+```
+
+Use the existing product checkout, verified vendor tree and pinned Rust image
+described above. The exemplar catalog offers CLI argument validation and two
+document-field validation tasks. The mastermind can also select an existing
+deterministic experiment, review, or stop. The normal continuation allows one
+trial; the catalog grants no additional allowance. The planner and any selected
+worker share the existing campaign token meter.
+
+A campaign author can derive a catalog from this JSON and register another
+bounded field job (for example, field `text`, id `job-field-text`, objective
+`Reject whitespace-only text values on upsert while preserving nonblank inputs.`).
+Supply its reviewed digest with the campaign inputs. The host requires the same
+preprovisioned assets. Only registered evaluator families, immutable repository
+revision, permitted file and matching evaluator digests are accepted. An
+entirely new evaluator or broader write scope requires a code review. Worker
+output cannot add a task to the current menu. Receipts and evidence link each
+accepted patch to the catalog and task hashes. A mixed continuation restores
+the worker checkpoint and verified research predecessor summaries separately
+from the current permissions and budget.

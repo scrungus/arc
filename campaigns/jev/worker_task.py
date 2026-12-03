@@ -51,7 +51,23 @@ def evaluate(answer):
     }
 
 
-def rank_key(state, db, limit, profile, invoke, *, task_id=None):
+def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key", prediction=None, spec=None, catalog_pin=None):
+    from . import shortlist_patch, product_worker, task_catalog
+    if spec is None and task not in ("rank-key", "shortlist-patch", "jev-cli-arity"):
+        raise ValueError("unregistered worker task")
+    if task == "shortlist-patch":
+        from pathlib import Path
+        if shortlist_patch.checksum(Path(shortlist_patch.__file__).read_bytes()) != "c361ad83d13d4f58d512f34ae9a374367530f57674d1bb7c0eabb4b63f010e53":
+            raise ValueError("registered evaluator changed")
+    if spec is not None:
+        packet = task_catalog.packet(spec, prediction)
+    elif task == "jev-cli-arity":
+        from pathlib import Path
+        if product_worker.sha(Path(product_worker.__file__).read_bytes()) != "7c2d603c6249931779b99ffa3803cfccac26b0f680e142863c52b1207c1ae748":
+            raise ValueError("registered product evaluator changed")
+        packet = product_worker.packet(prediction)
+    else:
+        packet = TASK if task == "rank-key" else shortlist_patch.packet()
     if (state / "loop.db").exists():
         raise ValueError("worker requires a separate state directory")
     # Persist an exclusive admission marker before any provider action.
@@ -62,7 +78,8 @@ def rank_key(state, db, limit, profile, invoke, *, task_id=None):
         def record(value):
             print(json.dumps(value), file=journal, flush=True)
 
-        record(dict(operation=operation, task="rank-key", **profile))
+        provenance = dict(catalog_sha256=catalog_pin, task_sha256=product_worker.sha(json.dumps(spec, sort_keys=True).encode())) if spec else {}
+        record(dict(operation=operation, task=task, **provenance, **profile))
         if not token_usage.reserve(db, operation, limit, profile=profile,task_id=task_id):
             record({"state": "budget exhausted"})
             return {"state": "budget exhausted"}
@@ -73,16 +90,36 @@ def rank_key(state, db, limit, profile, invoke, *, task_id=None):
             )
 
         try:
-            answer, receipt = invoke(TASK, account, profile)
+            answer, receipt = invoke(packet, account, profile)
             record({"receipt": receipt})
             if not account(receipt):
                 raise ValueError("unknown worker usage")
-            artifact = evaluate(answer)
+            if spec or task == "jev-cli-arity":
+                try:
+                    artifact = task_catalog.evaluate(answer, state, spec) if spec else product_worker.evaluate(answer, state)
+                    artifact.update(provenance)
+                    if artifact["verdict"] != "passed":
+                        raise ValueError("independent acceptance rejected")
+                except ValueError as exc:
+                    from arc_lab.bounded_loop import WorkerRejected, digest
+                    reason = str(exc)
+                    if reason not in ("outside registered product source", "invalid Rust argument guard", "invalid Rust field filter",
+                                      "independent acceptance rejected"):
+                        raise
+                    record(dict(state="failed", reason=reason, task_id=task_id, operation=operation))
+                    raise WorkerRejected(operation, receipt["output_sha"], digest(path.read_bytes()), reason) from None
+            else:
+                artifact = evaluate(answer) if task == "rank-key" else shortlist_patch.evaluate(answer, state)
         except Exception as exc:
-            record({"state": "failed", "reason": type(exc).__name__})
+            from arc_lab.bounded_loop import WorkerRejected
+            if not isinstance(exc, WorkerRejected):
+                record({"state": "failed", "reason": type(exc).__name__})
             raise
         result = dict(
             state="completed", artifact=artifact, operation=operation, **profile
         )
         record(result)
         return result
+
+
+rank_key = run_task
