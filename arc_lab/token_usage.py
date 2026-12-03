@@ -22,7 +22,7 @@ def summary(db):
     return {"known_tokens": known, "unknown_attempts": unknown}
 
 
-def reserve(db, operation, limit=None, *, resume_thread=None):
+def reserve(db, operation, limit=None, *, resume_thread=None, profile=None):
     """Commit admission before starting a process. Each retry needs a new operation."""
     if limit is not None and (type(limit) is not int or limit < 0):
         raise ValueError("token limit must be a nonnegative integer")
@@ -42,6 +42,12 @@ def reserve(db, operation, limit=None, *, resume_thread=None):
         db.execute("""INSERT INTO codex_attempts
             (operation,resume_thread,baseline_input,baseline_output) VALUES(?,?,?,?)""",
                    (operation, resume_thread, *baseline))
+        if profile is not None:
+            db.execute("""CREATE TABLE IF NOT EXISTS codex_roles (
+                operation TEXT PRIMARY KEY REFERENCES codex_attempts(operation),
+                role TEXT NOT NULL, requested_model TEXT, requested_effort TEXT)""")
+            db.execute("INSERT INTO codex_roles VALUES(?,?,?,?)",
+                       (operation,profile["role"],profile["requested_model"],profile["requested_effort"]))
     return True
 
 

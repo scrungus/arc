@@ -155,6 +155,7 @@ def run_local(lab, c, binary=None):
             receipt = exec_receipt([json.loads(line) for line in output.splitlines()])
             with lab.tx():
                 lab.event(c, "planner_usage", dict(operation=operation,
+                          role="mastermind", requested_model=settings["model"], requested_effort=settings["effort"],
                           thread=receipt.get("thread"), reported_usage=receipt.get("usage")))
             result = parse_events(output)
             if result["proposal"]["candidate"] not in m["hypotheses"]:

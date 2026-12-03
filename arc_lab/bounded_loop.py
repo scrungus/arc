@@ -7,6 +7,7 @@ import time
 from uuid import uuid4
 
 from . import token_usage
+from .role_profiles import selection
 
 
 def encode(obj):
@@ -84,7 +85,8 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         if time.time() - start > 800:
             raise TimeoutError("insufficient remaining wall time")
         operation = str(uuid4())
-        if not token_usage.reserve(usage_db, operation, token_limit):
+        profile = (commission.get("role_profiles", {}).get("mastermind") if isinstance(commission, dict) else None) or selection("mastermind")
+        if not token_usage.reserve(usage_db, operation, token_limit, profile=profile):
             state = "token limit reached"
             break
         record("planner_reserved", dict(turn=turn + 1, operation=operation,

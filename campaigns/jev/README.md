@@ -166,3 +166,25 @@ original brief, carries forward all three reports, and excludes their completed
 experiments from the menu. The meter records where accounting began. Historical
 tokens are excluded from its totals. Reopening the same completed state returns
 its saved report. Continue subsequent tranches from the metered ledger.
+
+### Model tiers for the commission and delegated artifacts
+
+Pass `--role-config roles.json` to the existing commission command to select a model and reasoning effort for either role. Omitted roles retain the pinned CLI's existing defaults. Discover IDs and supported efforts on the runner with `codex debug models --bundled`. This reads the bundled catalog offline. Account access to a particular model is determined at invocation.
+
+```json
+{
+  "mastermind": {"model": "gpt-6.2-astra", "effort": "high"},
+  "worker": {"model": "gpt-6.2-sol", "effort": "low"}
+}
+```
+
+The mastermind receives the research brief and chooses registered experiments. Deterministic experiments keep their existing evaluators and require no worker model. The operator can separately commission a worker to author a small ranking-key expression:
+
+```sh
+python -m campaigns.jev.commission "$PILOT" "$PILOT/rank-key-001" \
+  --role-config roles.json --worker-task rank-key
+```
+
+Use a fresh worker state directory and the same research base as an existing token-metered campaign. Each worker request reserves one operation in that campaign before invoking the isolated CLI. The read-only worker receives a fixed synthetic specification. ARC parses its proposed sort key and checks a nine-row fixture including negative scores and ties. The completed entry in `worker.jsonl` contains the reusable expression. Failed validation still consumes reported tokens. An unresolved operation blocks further admissions under the existing meter. The limit governs admission; the final turn can exceed the remaining tokens.
+
+The shared meter joins `codex_roles` to `codex_attempts` by operation ID to attribute the original token counters to each role. Null requested model or effort means the CLI selected the default. The exec receipt currently supplies no verified resolved model ID. Historical operations without role metadata keep their existing charges. Automatic Jev dispatch currently invokes the mastermind and deterministic profiles; the worker entry point requires separate operator admission.
