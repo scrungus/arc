@@ -28,9 +28,20 @@ def reserve(db, operation, limit=None, *, resume_thread=None, profile=None, task
         raise ValueError("token limit must be a nonnegative integer")
     with db:
         db.execute("BEGIN IMMEDIATE")
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='async_runs'").fetchone() and (
+            db.execute("SELECT 1 FROM async_runs WHERE result IS NULL LIMIT 1").fetchone()
+            or db.execute("SELECT 1 FROM async_ops WHERE phase='unknown' LIMIT 1").fetchone()
+        ):
+            raise RuntimeError("unresolved asynchronous tranche")
         state = summary(db)
         if state["unknown_attempts"]:
             raise RuntimeError("pending or unknown Codex usage; reconcile before retry")
+        if profile:
+            remaining = role_remaining(db,profile["role"])
+            if remaining is not None and remaining <= 0:
+                return False
+        elif db.execute("SELECT 1 FROM sqlite_master WHERE name='campaign_role_limits'").fetchone() and db.execute("SELECT 1 FROM campaign_role_limits").fetchone():
+            raise ValueError("role required for metered admission")
         from . import limit_policy
         soft=limit_policy.mode(db)=="soft"
         current=limit_policy.active(db) if soft else None
@@ -161,3 +172,64 @@ def campaign_scope(db, requested_limit, *, origin=None):
         initialize(db)
         db.execute("CREATE TABLE IF NOT EXISTS campaign_reports (sha TEXT PRIMARY KEY)")
     return campaign_id, limit
+
+
+def role_totals(db):
+    """Campaign charge by requested role/model. Cached input is never added to totals."""
+    tagged = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='codex_roles'"
+    ).fetchone()
+    fields = "r.role,r.requested_model" if tagged else "NULL,NULL"
+    join = "LEFT JOIN codex_roles r USING(operation)" if tagged else ""
+    # This field is from the trusted transport receipt, never the model-authored answer.
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='async_receipts'").fetchone():
+        join += " LEFT JOIN async_receipts a ON a.id=codex_attempts.operation"
+        fields += ",json_extract(a.receipt,'$.resolved_model')"
+    else:
+        fields += ",NULL"
+    groups = {}
+    for role, model, resolved, inp, out, prev_in, prev_out, detail in db.execute(
+        f"SELECT {fields},input_total,output_total,baseline_input,baseline_output,detail FROM codex_attempts {join}"
+    ):
+        g = groups.setdefault(
+            (role, model, resolved),
+            dict(
+                role=role,
+                requested_model=model,
+                resolved_model=resolved,
+                input_tokens=0,
+                output_tokens=0,
+                cached_input_observed=0,
+                cached_input_unavailable=0,
+                unreported_receipts=0,
+            ),
+        )
+        if inp is None:
+            g["unreported_receipts"] += 1
+            continue
+        g["input_tokens"] += inp - prev_in
+        g["output_tokens"] += out - prev_out
+        cached = json.loads(detail or "{}").get("cached_input_tokens")
+        if prev_in or type(cached) != int:
+            g["cached_input_unavailable"] += 1
+        else:
+            g["cached_input_observed"] += cached
+    return list(groups.values())
+
+
+def role_remaining(db, role):
+    if not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='campaign_role_limits'"
+    ).fetchone():
+        return None
+    cap = db.execute(
+        "SELECT token_limit FROM campaign_role_limits WHERE role=?", (role,)
+    ).fetchone()
+    if not cap:
+        return None
+    totals = role_totals(db)
+    if any(g["role"] is None for g in totals):
+        raise ValueError("role allowance cannot attribute legacy untagged receipts")
+    return cap[0] - sum(
+        g["input_tokens"] + g["output_tokens"] for g in totals if g["role"] == role
+    )

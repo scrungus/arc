@@ -287,3 +287,85 @@ output cannot add a task to the current menu. Receipts and evidence link each
 accepted patch to the catalog and task hashes. A mixed continuation restores
 the worker checkpoint and verified research predecessor summaries separately
 from the current permissions and budget.
+
+### Parallel catalog workers (review pilot)
+
+The serial mixed commission remains the default. To run only registered catalog
+workers concurrently, supply `--async-policy FILE --async-policy-sha256 DIGEST`
+and `--worker-only`. The following example is for a new **disposable** campaign
+that already has an approved brief and the product-worker inputs described above:
+
+```sh
+python -m campaigns.jev.commission "$CAMPAIGN" "$NEW_TRANCHE" \
+  --role-config "$ROLES" --token-limit 500000 --token-limit-mode soft --worker-only \
+  --worker-catalog campaigns/jev/worker-catalog.json \
+  --worker-catalog-sha256 3ca807a02350ec10bd82398801376045251c8cd785b7bfe2d2e44dfd4b18f3b0 \
+  --async-policy campaigns/jev/async-policy.json \
+  --async-policy-sha256 0d19611e0ccc7fbc1a52f391541676e9de32208fc675e2fe9b93288a838e6d12
+python -m campaigns.jev.async_workers "$CAMPAIGN" "$NEW_TRANCHE"
+```
+
+For an existing campaign use its verified predecessor and saved cap. The policy
+pins the dependency graph, concurrency, planner turn limit, and estimated
+reservation per session. An optional smaller emergency call limit still applies.
+The controller persists the accepted job ID before launching the worker. It can
+ask the mastermind for another independent selection while the first job runs.
+A waiting controller sleeps on completions. A dependent task becomes available
+only after all its declared predecessors pass. Jobs produce separate patches
+against the same immutable baseline; a dependency does not compose patches.
+A final review can receive completion events when admission budget remains.
+The read-only status command can run while the commission holds its writer lock.
+
+Optional policy keys, illustrated here as a JSON fragment:
+
+```json
+{
+  "role_limits": {"mastermind": 200000, "worker": 100000},
+  "job_limits": {"job-cli-arity": 16000, "job-field-id": 20000}
+}
+```
+
+Role ceilings are totals across the **campaign**, including earlier tagged
+receipts. Once set, a new tranche cannot silently remove or raise them. The
+example job limits apply to the individually registered job within this
+tranche. A quote exceeding its job limit is never admitted. Admission checks
+the shared campaign cap, role headroom and outstanding reservations in one
+SQLite write transaction. Untagged historical usage blocks installing a role
+cap. Omitting these options in a campaign that has never used them preserves
+the existing accounting policy. The legacy serial path observes saved role
+exhaustion; concurrent reservations are an async feature.
+
+Subscription usage arrives after a call. An underestimated call can overshoot
+its reservation or allowance; ARC charges its actual input and output. Already
+admitted work can finish evaluation; a crossed campaign ceiling blocks new
+starts. Cached input is included in input. Missing cached counts and unresolved
+model IDs are shown as unavailable. No estimate of subscription balance or price
+is derived from these counters.
+
+Each evaluator retains its original CPU, memory, process, image, network and
+timeout restrictions. At two worker slots, provision up to four CPU cores and
+4 GiB memory for the evaluators, plus separate room for CLI sessions. Dispatch
+closes after 20 minutes; already admitted sessions have their own deadlines.
+The controller owns the campaign and tranche locks until admitted work drains.
+A recorded answer may be evaluated on restart without another provider call.
+A crash with an ambiguous invocation or evaluation blocks new admission and
+requires reconciliation. Result replay uses the durable events and charges.
+This pilot has no automatic recovery for an ambiguous external process.
+
+Before lab deployment, integrate against the current reviewed launcher,
+preserving its preflight and policy pins. Demonstrate concurrency-safe Podman
+image cleanup and dedicated login-volume use with synthetic profiles first.
+Confirm independent resource capacity, protected profile isolation and a clean
+idle campaign. No change to a live ledger is required to run the offline
+transport test. From the configured offline build environment use
+`ARC_RUN_PRODUCT_FIXTURE=1 python -m unittest discover -s tests -p test_async_workers.py`
+with the checksum-pinned CLI on PATH.
+
+On the combined compact-handoff review branch, add `--compact-handoff` to
+the parallel catalog command. The controller sends each newly completed
+worker verdict and patch digest once, on the next admitted mastermind turn.
+The job list retains the earlier job ID and state. Historical evidence stays
+indexed by checksum. Use `--recall-evidence SHA256` at launch to include a
+verified historical aggregate. If the controller dies during delivery and the
+provider outcome is ambiguous, recovery blocks further calls. The launcher
+preflight and per-operation launch journal apply to both roles.

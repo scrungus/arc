@@ -96,6 +96,8 @@ class Responses(BaseHTTPRequestHandler):
             else:
                 assert self.server.ancestor_pin in body and "research_context" in body
                 answer["choice"] = "stop"
+        if hasattr(self.server, "answer"):
+            answer = self.server.answer(request)
         item = dict(
             id="msg",
             type="message",
