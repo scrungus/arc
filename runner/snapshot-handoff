@@ -1,0 +1,43 @@
+# Sourced only by the trusted launcher. Caller owns trap, deadline and unique
+# container/volume names. No arguments or image references come from the worker.
+snapshot_open() {
+  local base=$1 seed=$2 path=$3
+  [[ $path = src/main.rs ]] || return 1
+  podman volume create --opt type=tmpfs --opt device=tmpfs \
+    --opt o=size=1m,nr_inodes=128 "$name-work" >/dev/null || return 1
+  local -a offline=(--network none --read-only --user 65532:65532 --cap-drop ALL --security-opt no-new-privileges)
+  podman run --pull=never -d --name "$name-keeper" "${offline[@]}" \
+    -v "$name-work:/work:U" "$base" sleep 150 </dev/null >/dev/null || return 1
+  podman run --pull=never --rm --name "$name-seed" -i "${offline[@]}" -v "$name-work:/work" "$base" \
+    sh -ec 'mkdir -p /work/snapshot/src; cat > /work/snapshot/src/main.rs' <"$seed"
+}
+
+snapshot_collect() {
+  local base=$1 binary=$2 out=$3
+  [[ $(podman inspect -f '{{.State.Status}}' "$name-cli") = exited ]] || return 1
+  [[ $(podman inspect -f '{{.State.Running}}' "$name-keeper") = true ]] || return 1
+  podman create --pull=never --name "$name-reader" --network none --read-only \
+    --user 65532:65532 --cap-drop ALL --security-opt no-new-privileges \
+    -v "$name-work:/work:ro" "$base" /collector /work snapshot/src/main.rs </dev/null >/dev/null || return 1
+  podman cp "$binary" "$name-reader:/collector" || return 1
+  podman start -a "$name-reader" </dev/null >"$out" || return 1
+  [[ $(podman inspect -f '{{.State.ExitCode}}' "$name-reader") = 0 ]]
+}
+
+snapshot_cleanup() {
+  local suffix
+  # Remove the writer before releasing its storage. A surviving container
+  # or Podman inspection error keeps the operation unresolved.
+  for suffix in cli reader seed keeper; do
+    podman rm --ignore -f -t 0 "$name-$suffix" >/dev/null || return 1
+    local rc=0
+    podman container exists "$name-$suffix" || rc=$?
+    [[ $rc = 1 ]] || return 1
+  done
+  local rc=0
+  podman volume exists "$name-work" || rc=$?
+  if [[ $rc = 0 ]]; then podman volume rm "$name-work" >/dev/null || return 1; elif [[ $rc != 1 ]]; then return 1; fi
+  rc=0
+  podman volume exists "$name-work" || rc=$?
+  [[ $rc = 1 ]]
+}

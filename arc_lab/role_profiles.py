@@ -33,7 +33,7 @@ def profiles(path, *, backend_names=None):
     result = {}
     for role in ROLES:
         value = config.get(role, {})
-        if backend_names and backend_names[role] != "codex":
+        if backend_names and backend_names[role] not in ("codex", "codex-snapshot"):
             if (not isinstance(value, dict) or set(value) - {"model", "effort"} or
                     any(not isinstance(v, str) or not 0 < len(v) <= 128 for v in value.values())):
                 raise ValueError("invalid role selection")

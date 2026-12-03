@@ -107,3 +107,16 @@ class Codex:
         except (AttributeError, KeyError, IndexError, TypeError, ValueError):
             raise Failure("invalid_output", observed, output_sha=digest(proc.stdout)) from None
         return Result(value, observed, digest(proc.stdout))
+
+
+class SnapshotCodex(Codex):
+    capabilities = Capabilities(frozenset({"artifact-json"}), workspace_modes=("none", "registered-source"),
+                                model_selection=True, effort_selection=True)
+
+    def infer(self, request, record_launch):
+        if request.workspace == "none":
+            return super().infer(request, record_launch)
+        from . import snapshot_run
+        route = ["plan"] if not self.slot else (
+            ["shared-plan"] if self.slot == "shared" else ["slot-plan", self.slot])
+        return snapshot_run.execute(request, record_launch, route)

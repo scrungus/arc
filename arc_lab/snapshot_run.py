@@ -1,0 +1,104 @@
+"""Host-only checkpoint for a single, pre-reserved snapshot inference operation."""
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+from uuid import UUID
+
+from . import launcher, snapshot_artifact, source_edits
+from .bounded_loop import digest, encode
+from .codex_inference import planner_events, usage
+from .inference import Failure, Result, Usage
+from .role_profiles import cli_args
+
+
+def checkpoint(path, value):
+    # Commit without replacing even on duplicate wrapper delivery.
+    tmp = path.with_suffix(".partial")
+    with tmp.open("xb") as file:
+        file.write(encode(value))
+        file.flush()
+        os.fsync(file.fileno())
+    os.link(tmp, path)
+    tmp.unlink()
+    fd = os.open(path.parent, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def record_exit(root, output, code):
+    raw = output.read_bytes()
+    try:
+        receipt = usage(planner_events(raw), successful_exit=code == 0)
+    except (TypeError, ValueError, KeyError):
+        receipt = Usage()
+    checkpoint(root / "exit.json", dict(code=code, receipt=receipt.receipt_id,
+               counters=receipt.counters, output_sha=digest(raw)))
+
+
+def outcome(root, context, clean):
+    try:
+        info = json.loads((root / "exit.json").read_bytes())
+    except FileNotFoundError:
+        raise Failure("unknown_snapshot_exit") from None
+    observed = Usage(info["receipt"], info["counters"])
+    if not clean or info["code"] or not observed.counters:
+        raise Failure("snapshot_cleanup_or_exit", observed)
+    try:
+        data = (root / "artifact").read_bytes()
+        value = snapshot_artifact.candidate(context["path"], context["source"].encode(),
+                                            context["base_sha256"], data)
+    except (FileNotFoundError, source_edits.Rejected) as exc:
+        reason = "artifact_lost" if isinstance(exc, FileNotFoundError) else str(exc)
+        raise Failure("invalid_output", observed, output_sha=info["output_sha"], subtype=reason) from None
+    return Result(value, observed, digest(data))
+
+
+def execute(request, record, route):
+    operation = request.operation_id
+    if str(UUID(operation)) != operation or record is None:
+        raise ValueError("expected reserved UUID operation")
+    context = request.context
+    source_edits.packet(context)  # validate the registered base before staging
+    if context["path"] != "src/main.rs":
+        raise ValueError("unsupported snapshot path")
+    root = Path.home() / ".local/state/arc-snapshot-v1" / operation
+    root.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    root.mkdir(mode=0o700)  # existing operation is never dispatched again
+    (root / "base").write_bytes(context["source"].encode())
+    packet = dict(context)
+    del packet["source"]
+    packet["instructions"] = ("Use apply_patch to edit snapshot/src/main.rs. "
+        "Give a short completion message. " + context["instructions"].split(").", 1)[1])
+    # Shell access is disabled. Include the registered source for anchor selection.
+    packet["registered_source"] = context["source"]
+    args = [launcher.WRAPPER, *route, "--snapshot-v1", operation,
+            *cli_args(dict(requested_model=request.model, requested_effort=request.effort))]
+    record("launch_intent", None)
+    proc = subprocess.Popen(["flock", "--nonblock", "--close", root / "launcher.lock", *args], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        record("wrapper_started", None)
+        proc.communicate(encode(packet), timeout=request.timeout_seconds)
+    except subprocess.TimeoutExpired:
+        pass
+    finally:
+        # Fence every remaining member of this unique wrapper group before
+        # asking Podman to remove its operation-specific containers.
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait()
+        try:
+            result = subprocess.run([launcher.WRAPPER, "snapshot-clean", operation],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, timeout=45)
+            clean = result.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            clean = False
+    record("wrapper_exited", proc.returncode)
+    return outcome(root, context, clean)
