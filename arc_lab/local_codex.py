@@ -10,6 +10,9 @@ import signal
 import subprocess
 import tempfile
 import time
+from uuid import uuid4
+
+from .token_usage import exec_receipt
 
 from .sessions import command, parse_events, SCHEMA
 
@@ -116,7 +119,10 @@ def run_local(lab, c, binary=None):
                 "SELECT 1 FROM events WHERE c=? AND kind='planner_reserved'", (c,)
             ).fetchone():
                 raise ValueError("planner session allowance already charged")
-            lab.event(c, "planner_reserved", settings)
+            if settings.get("token_limit") == 0:
+                raise ValueError("token limit reached")
+            operation = str(uuid4())
+            lab.event(c, "planner_reserved", {**settings, "operation": operation})
         try:
             schema = Path(tmp) / "answer.schema.json"
             scoped_schema = json.loads(json.dumps(SCHEMA))
@@ -145,7 +151,12 @@ def run_local(lab, c, binary=None):
                 }
             ).encode()
             start = time.monotonic()
-            result = parse_events(bounded(argv, tmp, env, settings["seconds"], prompt))
+            output = bounded(argv, tmp, env, settings["seconds"], prompt)
+            receipt = exec_receipt([json.loads(line) for line in output.splitlines()])
+            with lab.tx():
+                lab.event(c, "planner_usage", dict(operation=operation,
+                          thread=receipt.get("thread"), reported_usage=receipt.get("usage")))
+            result = parse_events(output)
             if result["proposal"]["candidate"] not in m["hypotheses"]:
                 raise ValueError(
                     "planner proposed a candidate outside the approved contract"

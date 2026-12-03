@@ -1,6 +1,7 @@
 """Private, two-decision continuation of the original Jev commission."""
 
 import argparse
+from contextlib import ExitStack, closing
 from collections import Counter, defaultdict
 import csv
 import fcntl
@@ -14,10 +15,13 @@ import sqlite3
 import subprocess
 import tempfile
 from arc_lab.bounded_loop import run, encode, digest
+from arc_lab.token_usage import campaign_scope, exec_receipt
 from .direction import profile, winnow, replay
 
 ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = "535ab8e3159aa8bd16ab6d91fb21a450a28fac4386ae1313765fdba80faa4898"
+DEC3_REPORT = "6e498541880739b510b386382f00f76780bed4f0558f21e0ff0e40942bd67252"
+DEC3_START = "d52f4990cd6886f087bffeff588da0ef93fb3bebecdf12531463674b83d1da41"
 FILES = {
     "corpus.parquet": "243324b35f03d82bd6d98a5f575966876e86cad7ce16e5333a35b1b793dc4f45",
     "queries.parquet": "1c37956c5dc8b810b60302323c24d1a9e79e26411ba8f5ad9d0888642e2a9034",
@@ -44,23 +48,40 @@ def brief(path):
     return "\n".join(s for i, s in enumerate(lines, 1) if i not in removed) + "\n"
 
 
-def plan(packet):
+def planner_events(output):
+    events = []
+    for line in output.splitlines():
+        if line.lstrip().startswith(b"{"):
+            events.append(json.loads(line))
+    return events
+
+
+def plan(packet, account):
     data = encode(packet)
-    proc = subprocess.run(
-        [ROOT / "runner/preflight", "plan"],
-        input=data,
-        capture_output=True,
-        timeout=350,
-    )
+    try:
+        proc = subprocess.run(
+            [ROOT / "runner/preflight", "plan"],
+            input=data,
+            capture_output=True,
+            timeout=350,
+        )
+    except subprocess.TimeoutExpired as exc:
+        # The wrapper may time out during cleanup after exec has emitted its
+        # final JSONL record. Keep the timeout as the planner outcome.
+        try:
+            events = planner_events(exc.stdout or b"")
+        except (ValueError, UnicodeDecodeError):
+            events = []
+        account(exec_receipt(events))
+        raise
+    events = planner_events(proc.stdout)
+    receipt = exec_receipt(events)
+    account(receipt)
     if proc.returncode:
         raise RuntimeError(
             "isolated planner exit %d: %s"
             % (proc.returncode, proc.stderr.decode(errors="replace")[-350:])
         )
-    events = []
-    for line in proc.stdout.splitlines():
-        if line.startswith(b"{"):
-            events.append(json.loads(line))
     messages = [
         e["item"]["text"]
         for e in events
@@ -71,10 +92,7 @@ def plan(packet):
     return json.loads(messages[-1]), dict(
         output_sha=digest(proc.stdout),
         input_sha=digest(data),
-        usage=next(e.get("usage") for e in events if e.get("type") == "turn.completed"),
-        thread=next(
-            e.get("thread_id") for e in events if e.get("type") == "thread.started"
-        ),
+        **receipt,
     )
 
 
@@ -311,7 +329,13 @@ def main():
     parser.add_argument("--continuation", type=Path)
     parser.add_argument("--resume-dec3", action="store_true")
     parser.add_argument("--dry-scan", action="store_true")
+    parser.add_argument("--token-limit", type=int, help="persistent ARC campaign token admission limit (input + output)")
+    parser.add_argument("--emergency-max-calls", type=int, help="optional per-tranche planner safety stop")
     args = parser.parse_args()
+    if args.emergency_max_calls is not None and args.emergency_max_calls < 1:
+        parser.error("--emergency-max-calls must be positive")
+    if args.token_limit is not None and args.token_limit < 0:
+        parser.error("--token-limit must be nonnegative")
     base = args.base.resolve()
     if args.dry_scan:
         pools = scan_design(*dataset(base / "artifacts"))
@@ -329,7 +353,20 @@ def main():
         return
     os.umask(0o077)
     args.state.mkdir(mode=0o700, exist_ok=True)
-    with (args.state / "lock").open("a") as lock:
+    with ExitStack() as stack:
+        # Serialize all tranches at this research base, including first-time
+        # enablement racing a launch that omitted --token-limit.
+        base_fd = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
+        stack.callback(os.close, base_fd)
+        fcntl.flock(base_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        scope_path = base / "codex-campaign.sqlite3"
+        campaign_db = campaign_id = limit = None
+        existing_meter = scope_path.exists()
+        bootstrap = False
+        if existing_meter:
+            campaign_db = stack.enter_context(closing(sqlite3.connect(scope_path)))
+            campaign_id, limit = campaign_scope(campaign_db, args.token_limit)
+        lock = stack.enter_context((args.state / "lock").open("a"))
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         filtered = brief(base / "brief.md")
         commission = dict(
@@ -341,30 +378,64 @@ def main():
         )
         menu = dict(MENU)
         if args.continuation:
-            prior = sqlite3.connect(
+            prior = stack.enter_context(closing(sqlite3.connect(
                 args.continuation.resolve().as_uri() + "?mode=ro", uri=True
-            )
-            blob, pin = prior.execute(
+            )))
+            row = prior.execute(
                 "SELECT payload,sha FROM loop_events WHERE kind='finished'"
             ).fetchone()
-            if (
-                digest(blob) != pin
-                or pin
-                != "367fe6dc52294185fc5e35893dc02d0178375eff3125847a39ed0369fd28b0f7"
-            ):
-                raise ValueError("unverified predecessor")
+            if row is None:
+                raise ValueError("predecessor has no completed report")
+            blob, pin = row
             report = json.loads(blob)
+            scoped_prior = report.get("campaign_id")
+            if scoped_prior and scoped_prior != campaign_id:
+                raise ValueError("continuation belongs to a different campaign")
+            if digest(blob) != pin:
+                raise ValueError("unverified predecessor")
+            if scoped_prior:
+                if args.resume_dec3 or not campaign_db.execute(
+                    "SELECT 1 FROM campaign_reports WHERE sha=?", (pin,)
+                ).fetchone():
+                    raise ValueError("unverified predecessor")
+                commission["budget_reconciliation"] = (
+                    "Continue from the recorded campaign report. This tranche permits "
+                    "one serial experiment within the existing worker and wall deadlines."
+                )
+            elif pin == DEC3_REPORT and not args.resume_dec3:
+                bootstrap = True
+                if args.token_limit is None and not existing_meter:
+                    raise ValueError("December bootstrap requires an explicit token limit")
+                starts = prior.execute("SELECT payload FROM loop_events WHERE kind='start'").fetchall()
+                if len(starts) != 1 or digest(starts[0][0]) != DEC3_START:
+                    raise ValueError("unverified December commission")
+                previous = json.loads(starts[0][0])["commission"]
+                if previous["original_sha256"] != ORIGINAL or previous["brief"] != filtered:
+                    raise ValueError("December brief mismatch")
+                commission["december_commission"] = previous
+                commission["bounds"] = previous["bounds"]
+                commission["budget_reconciliation"] = (
+                    "December work is complete. Use its decision and earlier evidence. "
+                    "Token accounting begins at enablement; historical consumption is excluded."
+                )
+                for earlier in (previous["prior_report"], previous["prior_second_report"]):
+                    for experiment in earlier["results"]:
+                        menu.pop(experiment["choice"], None)
+            else:
+                if pin != "367fe6dc52294185fc5e35893dc02d0178375eff3125847a39ed0369fd28b0f7":
+                    raise ValueError("unverified predecessor")
+                commission["budget_reconciliation"] = (
+                    "Count eleven prior activities conservatively, including the failed B2 admission and the one-request CUDA packaging check. Original 12-attempt envelope leaves one dispatch. Second call may interpret and stop. GPU ceilings leave more than one 240-second reservation."
+                )
             commission["remaining_trial_slots"] = 1
-            commission["budget_reconciliation"] = (
-                "Count eleven prior activities conservatively, including the failed B2 admission and the one-request CUDA packaging check. Original 12-attempt envelope leaves one dispatch. Second call may interpret and stop. GPU ceilings leave more than one 240-second reservation."
-            )
             commission["prior_report"] = report
             commission["prior_report_sha256"] = pin
             for experiment in report["results"]:
-                menu.pop(experiment["choice"])
-            menu["scan"] = (
-                "H2: exhaustive fixed Winnow score on 6 hash-sampled SciFact training queries and 24 fixed documents each (1 known positive plus 23 hash-sampled non-qrel documents). BM25 uses the same pool. Measure scorer-relative top-3 coverage and known-qrel recall at depths 3/6/12/24. 144 singleton calls, 240s deadline, no fallback/truncation; development only."
-            )
+                menu.pop(experiment["choice"], None)
+            if not scoped_prior and not bootstrap:
+                menu["scan"] = (
+                    "H2: exhaustive fixed Winnow score on 6 hash-sampled SciFact training queries and 24 fixed documents each (1 known positive plus 23 hash-sampled non-qrel documents). BM25 uses the same pool. Measure scorer-relative top-3 coverage and known-qrel recall at depths 3/6/12/24. 144 singleton calls, 240s deadline, no fallback/truncation; development only."
+                )
         if args.resume_dec3:
             if (
                 not args.continuation
@@ -399,6 +470,30 @@ def main():
             menu["shared_scan"] = (
                 "Prior planner's requested fixed-corpus development sweep. Six disjoint hash-selected training queries on the SAME 24 documents including their known positives plus hash-sampled others; compare BM25 and frozen Winnow reranking with binary-qrel nDCG@10 and scorer-relative coverage at 3/6/12/24. 144 fixed calls, no new labels, no holdout."
             )
+        if bootstrap:
+            state_path = str(args.state.resolve())
+            if existing_meter:
+                has_origin = campaign_db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='meter_origin'"
+                ).fetchone()
+                if not has_origin or campaign_db.execute(
+                    "SELECT predecessor,state_path FROM meter_origin"
+                ).fetchall() != [(DEC3_REPORT, state_path)]:
+                    raise ValueError("December bootstrap cannot replace an existing meter")
+            elif (args.state / "loop.db").exists():
+                raise ValueError("December bootstrap requires a new tranche directory")
+        if not existing_meter and args.token_limit is not None:
+            campaign_db = stack.enter_context(closing(sqlite3.connect(scope_path)))
+            campaign_id, limit = campaign_scope(
+                campaign_db, args.token_limit,
+                origin=(DEC3_REPORT, state_path) if bootstrap else None,
+            )
+        if limit is not None:
+            commission["bounds"] = commission["bounds"].replace("two planner calls, ", "")
+            if args.resume_dec3:
+                commission["budget_reconciliation"] = commission["budget_reconciliation"].replace(
+                    "four planner calls, ", "")
+            commission["planner_budget"] = "Planner admission uses the shared campaign token budget."
         with sqlite3.connect(args.state / "loop.db") as db:
             print(
                 json.dumps(
@@ -406,8 +501,13 @@ def main():
                         db,
                         commission,
                         menu,
-                        plan,
+                        None,
                         lambda key: dispatch(key, base),
+                        token_limit=limit,
+                        campaign_db=campaign_db,
+                        campaign_id=campaign_id,
+                        emergency_max_calls=args.emergency_max_calls,
+                        observe_planner=plan,
                         max_trials=3
                         if args.resume_dec3
                         else 1

@@ -200,6 +200,9 @@ class Lab:
         if planner is not None:
             from .sessions import command
 
+            limit = planner.get("token_limit")
+            if limit is not None and (type(limit) is not int or limit < 0):
+                raise ValueError("token limit must be a nonnegative integer")
             command(planner["model"], planner["effort"], "answer.schema.json")
             if not 1 <= planner["seconds"] <= 60:
                 raise ValueError("planner timeout must be 1–60 seconds")
@@ -596,6 +599,18 @@ class Lab:
             dict(x)
             for x in self.db.execute("SELECT * FROM events WHERE c=? ORDER BY id", (c,))
         ]
+        from .token_usage import counts
+
+        sessions = sum(e["kind"] == "planner_reserved" for e in events)
+        # This campaign transport permits exactly one fresh, ephemeral session.
+        # Prefer its receipt even if later proposal validation failed; older
+        # databases have only the proposal event. Never add the two sources.
+        receipts = [json.loads(e["body"]).get("reported_usage") for e in events
+                    if e["kind"] == "planner_usage"]
+        if not receipts:
+            receipts = [json.loads(e["body"]).get("reported_usage") for e in events
+                        if e["kind"] == "planner_proposal"]
+        values = counts(receipts[0]) if len(receipts) == 1 else None
         m = self.manifest(c)
         return {
             **row,
@@ -606,7 +621,9 @@ class Lab:
                 "reserved": sum(j["state"] in ("queued", "evaluating") for j in jobs),
                 "trial_units_charged": len(jobs),
                 "available": m["max_trials"] - len(jobs),
-                "codex_sessions": sum(e["kind"] == "planner_reserved" for e in events),
+                "codex_sessions": sessions,
+                "codex_known_tokens": sum(values) if values else 0,
+                "codex_unknown_attempts": sessions - int(values is not None),
                 "provider_balance": None,
             },
             "evidence": {

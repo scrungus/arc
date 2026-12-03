@@ -122,3 +122,47 @@ For replay, add `--continuation "$PILOT/commission-tranche-1/loop.db"` to the co
 The separately authorized December 3 continuation retains both predecessor reports, the private amended brief and the per-pool overlap analysis. Replay the completed ledger using the same commission entry point with state `"$PILOT/commission-dec3"`, `--continuation "$PILOT/commission-tranche-1/loop.db" --resume-dec3`. Four planner calls selected the shared-corpus sweep, composition count, eight-miss replay and stop, in that order. The three attempts and two GPU reservations (240 seconds each) were charged to the fresh tranche. Wall time was 109.41 seconds. Cumulative campaign accounting reached 15 attempts and eight live research planner calls.
 
 On six new training queries sharing 24 documents enriched for all their known positives, observed binary-qrel nDCG@10 was 0.917 for BM25 and 1.000 after Winnow reranking at each tested depth. BM25 depths 3/6/12/24 covered 11/14/14/18 of the 18 exhaustive top-three positions. SciFact evidence judgments can include refutations, whereas the Winnow prompt specifically asks about support. Incomplete judgments and this small enriched corpus limit interpretation. On a constructed 96-query composition trace, structural counts were 24 pair computations versus 192 for a complete-query cache. On the measured eight-miss trace, direct and cached p95 were 81.896 ms and 19.770 ms with 192 and 9 inferences respectively. ARC proposed comparing budgeted warming with exact memoisation across a burst and workload shift, measuring foreground latency and total GPU cost. That proposed experiment has no result yet. Private final report SHA-256: `6e498541880739b510b386382f00f76780bed4f0558f21e0ff0e40942bd67252`.
+
+### Campaign token budget
+
+Use one private research base per campaign. Set its budget on the first
+token-metered tranche. Later invocations using that base inherit the saved
+limit, including when they use new state directories or omit the flag.
+
+```sh
+python -m campaigns.jev.commission "$PILOT" "$PILOT/tranche-a" --token-limit "$TOKEN_BUDGET"
+python -m campaigns.jev.commission "$PILOT" "$PILOT/tranche-b" --continuation "$PILOT/tranche-a/loop.db"
+```
+
+Choose `TOKEN_BUDGET` before the first command. Zero disables planner starts.
+The campaign stores its ID, limit, operation receipts and accepted report
+hashes in `$PILOT/codex-campaign.sqlite3`. Keep this database with the
+campaign. Each tranche keeps its own scientific record in its state
+directory. A conflicting limit or a predecessor from another token-metered
+campaign is rejected. The base allows one active commission writer. Metering
+begins at enablement and leaves historical tranches and reports intact.
+
+Each planner start checks known input plus output tokens. Cached input and
+reasoning output are already included. A turn may overshoot before exec JSON
+reports usage. An unresolved receipt blocks the next admission across the
+campaign. This ledger measures ARC consumption independently of subscription
+quotas. Reports show the campaign totals at tranche completion.
+
+Token-metered runs can review existing evidence after the experiment slots
+are spent. Experiment, GPU and wall-time safeguards still apply.
+`--emergency-max-calls N` adds an optional per-tranche safety stop.
+A campaign that has never enabled token metering retains its legacy call cap.
+
+To begin token metering after the completed December 3 Jev tranche, use a
+fresh state directory and its genuine final ledger as the predecessor:
+
+```sh
+python -m campaigns.jev.commission "$PILOT" "$PILOT/first-metered" \
+  --continuation "$PILOT/commission-dec3/loop.db" --token-limit "$TOKEN_BUDGET"
+```
+
+This entry point verifies the pinned December start and final records and the
+original brief, carries forward all three reports, and excludes their completed
+experiments from the menu. The meter records where accounting began. Historical
+tokens are excluded from its totals. Reopening the same completed state returns
+its saved report. Continue subsequent tranches from the metered ledger.
