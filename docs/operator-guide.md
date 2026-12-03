@@ -199,3 +199,21 @@ consume the slot; the controller and child have deadlines and TTL cleanup.
 The local helper and its files belong to the trusted operator account. Keep
 agent-authored code outside that account. Separate setup is required for
 another slot. This workflow exercises a fixed evaluator for synthetic data.
+
+### Continuing after one interrupted planner receipt
+
+An interrupted planner normally blocks the next inference admission. If its process has terminated and the receipt cannot be recovered, the campaign operator can acknowledge that one unknown. First inspect the interrupted journal and its completed predecessor from the installed controller checkout.
+
+```sh
+python3 -m campaigns.jev.waive_receipt "$base" "$interrupted/loop.db" "$previous/loop.db"
+```
+
+Confirm the old launcher and provider process have exited. Supply the exact campaign and operation IDs from inspection, a reason, and a positive additional measured-token allowance.
+
+```sh
+python3 -m campaigns.jev.waive_receipt "$base" "$interrupted/loop.db" "$previous/loop.db" \
+  --campaign "$campaign" --operation "$operation" --confirm-terminated \
+  --reason "$reason" --additional-measured-tokens "$allowance"
+```
+
+This takes the commission writer lock, verifies the journal hashes and predecessor registration, and records the exception once. Continue in a fresh tranche from the completed predecessor. The interrupted journal stays incomplete. A different unknown receipt blocks again. The original campaign and role limits still apply. The additional limit caps admissions against measured usage at acknowledgment plus the allowance. A call can cross that threshold before usage arrives. While any receipt remains unknown, exact total usage and guaranteed remaining headroom are unknown. A late verified receipt counts once, including against the measured ceiling. Historical waivers stay visible.

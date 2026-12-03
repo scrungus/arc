@@ -1,7 +1,7 @@
 """Campaign-local token policy. All state transitions share the accounting database."""
 
 import time
-from . import token_usage
+from . import token_usage, receipt_waiver
 
 
 def initialize(db):
@@ -57,7 +57,7 @@ def begin(db, task, choice, reason, limit):
     with db:
         db.execute("BEGIN IMMEDIATE")
         totals = token_usage.summary(db)
-        if totals["unknown_attempts"] or totals["known_tokens"] >= limit:
+        if receipt_waiver.blocks(totals) or totals["known_tokens"] >= min(limit, totals.get("measured_admission_ceiling",limit)):
             return False
         db.execute(
             "INSERT INTO limit_tasks(id,choice,reason,admitted_tokens) VALUES(?,?,?,?)",
@@ -78,7 +78,8 @@ def verified(db, task, evidence, limit):
         totals = token_usage.summary(db)
         close = bool(
             row[0]
-            and not totals["unknown_attempts"]
+            and not receipt_waiver.blocks(totals)
+            and ("measured_admission_ceiling" not in totals or totals["known_tokens"] < totals["measured_admission_ceiling"])
             and totals["known_tokens"] >= limit
         )
         db.execute(
@@ -104,7 +105,7 @@ def reject_worker(db, task, choice, worker, output_sha, journal_sha, reason):
     entry = (task, worker, choice, output_sha, journal_sha, reason)
     with db:
         db.execute("BEGIN IMMEDIATE")
-        if token_usage.summary(db)["unknown_attempts"]:
+        if receipt_waiver.blocks(token_usage.summary(db)):
             raise ValueError("unresolved usage")
         db.execute("""CREATE TABLE IF NOT EXISTS worker_failures (
             task TEXT PRIMARY KEY, worker TEXT UNIQUE, choice TEXT, output_sha TEXT,

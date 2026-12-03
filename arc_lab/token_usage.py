@@ -1,6 +1,7 @@
 """Codex exec JSON accounting for an ARC usage ledger. Never reads session logs."""
 
 import json
+from . import receipt_waiver
 
 
 def initialize(db):
@@ -19,7 +20,7 @@ def summary(db):
             unknown += 1
         else:
             known += incoming - prev_in + outgoing - prev_out
-    return {"known_tokens": known, "unknown_attempts": unknown}
+    return {"known_tokens": known, "unknown_attempts": unknown, **receipt_waiver.report(db, known, unknown)}
 
 
 def reserve(db, operation, limit=None, *, resume_thread=None, profile=None, task_id=None, closing=False):
@@ -34,8 +35,10 @@ def reserve(db, operation, limit=None, *, resume_thread=None, profile=None, task
         ):
             raise RuntimeError("unresolved asynchronous tranche")
         state = summary(db)
-        if state["unknown_attempts"]:
+        if receipt_waiver.blocks(state):
             raise RuntimeError("pending or unknown Codex usage; reconcile before retry")
+        if state.get("measured_admission_ceiling") is not None and state["known_tokens"] >= state["measured_admission_ceiling"]:
+            return False
         if profile:
             remaining = role_remaining(db,profile["role"])
             if remaining is not None and remaining <= 0:

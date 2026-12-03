@@ -110,7 +110,7 @@ def reserve(
             (run,),
         ).fetchone()
         if (
-            usage["unknown_attempts"] != active
+            token_usage.receipt_waiver.blocks(usage) != active
             or db.execute(
                 "SELECT 1 FROM async_ops WHERE phase='unknown' LIMIT 1"
             ).fetchone()
@@ -128,7 +128,7 @@ def reserve(
         ).fetchone()[0]
         if remaining is not None and held_role + exposure > remaining:
             return None
-        if usage["known_tokens"] + held + exposure + headroom > cap:
+        if usage["known_tokens"] + held + exposure + headroom > min(cap,usage.get("measured_admission_ceiling",cap)):
             return None
         if (
             role["role"] == "worker"
@@ -323,7 +323,7 @@ def run(
         if prior and prior[1]:
             return checkpoint(db, state, commission, json.loads(prior[1]))
         if not prior and (
-            token_usage.summary(db)["unknown_attempts"]
+            token_usage.receipt_waiver.blocks(token_usage.summary(db))
             or db.execute(
                 "SELECT 1 FROM async_ops WHERE phase='unknown' LIMIT 1"
             ).fetchone()
