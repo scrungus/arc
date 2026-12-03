@@ -95,6 +95,33 @@ class AsyncAdmission(unittest.TestCase):
         self.assertIsNone(self.reserve("second", 36))
         self.assertIsNotNone(self.reserve("second", 35))
 
+    def test_exclusive_is_opt_in_and_invalid_mode_never_falls_back(self):
+        for task, mode, expected in [("a", "shared", "shared"), ("b", "exclusive", "worker-1")]:
+            op = scheduler.reserve(self.db, "run", task, selection("worker"), 10, 100,
+                                   {}, 2, login_profile=mode)
+            slot, = self.db.execute("SELECT slot FROM async_profile_slots WHERE id=?", (op,)).fetchone()
+            self.assertEqual(slot, expected)
+        with self.assertRaisesRegex(ValueError, "login profile"):
+            scheduler.reserve(self.db, "run", "invalid", selection("worker"), 10, 100,
+                              {}, 2, login_profile="typo")
+
+    def test_stale_message_without_receipt_is_unknown_and_never_replayed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            path, state = base / "db", base / "tranche"
+            state.mkdir()
+            cfg = dict(workers=2, mastermind_exposure=10, worker_exposure=10,
+                       planner_calls=2, dependencies={"a": []})
+            roles = {r: selection(r) for r in ("worker", "mastermind")}
+            with contextlib.closing(sqlite3.connect(path)) as db:
+                token_usage.campaign_scope(db, 100)
+                with patch.object(commission, "plan", side_effect=RuntimeError("refresh_token_reused")) as invoke:
+                    for _ in range(2):
+                        report = scheduler.run(db, path, state, {}, {"a":{"objective":"test"}},
+                                               cfg, roles, 100, invoke)
+                        self.assertEqual(report["codex_usage"], {"known_tokens":0, "unknown_attempts":1})
+                    invoke.assert_called_once()
+
     def test_failed_worker_and_unknown_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -571,8 +598,7 @@ class ParallelCommission(unittest.TestCase):
             def transport(cmd, **kwargs):
                 if cmd[0] != commission.ROOT / "runner/preflight":
                     return native(cmd, **kwargs)
-                self.assertEqual(cmd[1], "slot-plan")
-                self.assertIn(cmd[2], ("mastermind", "worker-1", "worker-2"))
+                self.assertEqual(cmd[1], "shared-plan")
                 with tempfile.TemporaryDirectory() as home:
                     return native(
                         [
@@ -586,7 +612,7 @@ class ParallelCommission(unittest.TestCase):
                             "-c",
                             'model_providers.fixture.wire_api="responses"',
                             "exec",
-                            *cmd[3:],
+                            *cmd[2:],
                             "--sandbox",
                             "read-only",
                             "--json",
