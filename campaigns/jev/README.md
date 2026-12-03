@@ -123,18 +123,32 @@ The separately authorized December 3 continuation retains both predecessor repor
 
 On six new training queries sharing 24 documents enriched for all their known positives, observed binary-qrel nDCG@10 was 0.917 for BM25 and 1.000 after Winnow reranking at each tested depth. BM25 depths 3/6/12/24 covered 11/14/14/18 of the 18 exhaustive top-three positions. SciFact evidence judgments can include refutations, whereas the Winnow prompt specifically asks about support. Incomplete judgments and this small enriched corpus limit interpretation. On a constructed 96-query composition trace, structural counts were 24 pair computations versus 192 for a complete-query cache. On the measured eight-miss trace, direct and cached p95 were 81.896 ms and 19.770 ms with 192 and 9 inferences respectively. ARC proposed comparing budgeted warming with exact memoisation across a burst and workload shift, measuring foreground latency and total GPU cost. That proposed experiment has no result yet. Private final report SHA-256: `6e498541880739b510b386382f00f76780bed4f0558f21e0ff0e40942bd67252`.
 
-For a new commission job, pass `--token-limit N` to gate planner admission
-on cumulative Codex input plus output tokens in that job's state directory.
-Omitting it sets no token ceiling. Zero allows no planner starts. The existing
-call, trial and time limits still apply. A turn may take the job past its limit
-before the CLI reports usage. This measures ARC work, not subscription balance.
-A continuation opened in a separate state directory is a separate job. Its
-limit does not include earlier tranches. Historical reports are left intact.
+### Campaign token budget
 
-The loop commits an operation ID before inference. Its SQLite
-`codex_attempts` table and final `codex_usage` report track measured tokens
-and the count of attempts with pending or unavailable usage. An incomplete
-run requires reconciliation. The only accounting input is exec JSONL.
-Cached input and reasoning output are already included in input and output.
-Fresh ephemeral threads start at zero. A resumed thread requires its prior
-accounted baseline. Repeated completion records cannot add usage.
+Use one private research base per campaign. Set its budget on the first
+token-metered tranche. Later invocations using that base inherit the saved
+limit, including when they use new state directories or omit the flag.
+
+```sh
+python -m campaigns.jev.commission "$PILOT" "$PILOT/tranche-a" --token-limit "$TOKEN_BUDGET"
+python -m campaigns.jev.commission "$PILOT" "$PILOT/tranche-b" --continuation "$PILOT/tranche-a/loop.db"
+```
+
+Choose `TOKEN_BUDGET` before the first command. Zero disables planner starts.
+The campaign stores its ID, limit, operation receipts and accepted report
+hashes in `$PILOT/codex-campaign.sqlite3`. Keep this database with the
+campaign. Each tranche keeps its own scientific record in its state
+directory. A conflicting limit or a predecessor from another token-metered
+campaign is rejected. The base allows one active commission writer. Metering
+begins at enablement and leaves historical tranches and reports intact.
+
+Each planner start checks known input plus output tokens. Cached input and
+reasoning output are already included. A turn may overshoot before exec JSON
+reports usage. An unresolved receipt blocks the next admission across the
+campaign. This ledger measures ARC consumption independently of subscription
+quotas. Reports show the campaign totals at tranche completion.
+
+Token-metered runs can review existing evidence after the experiment slots
+are spent. Experiment, GPU and wall-time safeguards still apply.
+`--emergency-max-calls N` adds an optional per-tranche safety stop.
+A campaign that has never enabled token metering retains its legacy call cap.

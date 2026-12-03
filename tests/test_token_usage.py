@@ -105,3 +105,113 @@ class TokenAccounting(unittest.TestCase):
         report = json.loads(out.call_args.args[0])
         self.assertEqual(report["state"], "token limit reached")
         self.assertEqual(report["planner_calls"], 0)
+
+    def commission_run(self, base, state, flags, planner):
+        argv = ["commission", str(base), str(state), *map(str, flags)]
+        with patch.object(sys, "argv", argv), patch.object(
+            commission, "brief", return_value="fixture"
+        ), patch.object(commission, "plan", side_effect=planner), patch(
+            "builtins.print"
+        ) as out:
+            commission.main()
+        return json.loads(out.call_args.args[0])
+
+    def test_cli_continuations_share_quota_and_receipts(self):
+        first, second = self.root / "first", self.root / "second"
+
+        def planner(packet, account):
+            turn = packet["turn"]
+            choice = "review" if turn <= 5 else "stop"
+            receipt = {"thread": f"first-{turn}", "usage": usage()}
+            account(receipt)
+            account(receipt)
+            return dict(choice=choice, rationale="analysis", alternatives="stop",
+                        prediction="effect"), receipt
+
+        budget = 7 * 48
+        report = self.commission_run(self.root, first, ["--token-limit", budget], planner)
+        self.assertEqual((report["planner_calls"], report["experiments"]), (6, 0))
+        self.assertEqual(report["codex_usage"]["known_tokens"], 288)
+        prior = ["--continuation", first / "loop.db"]
+
+        def review(packet, account):
+            return dict(choice="review", rationale="analysis", alternatives="stop",
+                        prediction="effect"), {"thread": "second", "usage": usage()}
+
+        next_report = self.commission_run(self.root, second, prior, review)
+        self.assertEqual(next_report["planner_calls"], 1)
+        self.assertEqual(next_report["codex_usage"]["known_tokens"], budget)
+        self.assertEqual(next_report["state"], "token limit reached")
+        self.assertEqual(self.commission_run(self.root, second, prior, None), next_report)
+        exhausted = self.commission_run(self.root, self.root / "third",
+                                        ["--continuation", second / "loop.db"], None)
+        self.assertEqual(exhausted["planner_calls"], 0)
+        with self.assertRaisesRegex(ValueError, "saved campaign budget"):
+            self.commission_run(self.root, self.root / "changed", ["--token-limit", 999], None)
+        other = self.root / "other-base"
+        other.mkdir()
+        with self.assertRaisesRegex(ValueError, "different campaign"):
+            self.commission_run(other, other / "foreign", ["--token-limit", budget, *prior], None)
+        separate = self.commission_run(other, other / "own",
+                                       ["--emergency-max-calls", 1], planner)
+        self.assertEqual(separate["state"], "emergency call limit reached")
+        self.assertNotEqual(separate["campaign_id"], report["campaign_id"])
+
+    def test_unresolved_receipt_blocks_next_directory(self):
+        first = self.root / "first"
+        def unknown(packet, account):
+            return dict(choice="stop", rationale="analysis", alternatives="review",
+                        prediction="effect"), {}
+        report = self.commission_run(self.root, first, ["--token-limit", 100], unknown)
+        self.assertEqual(report["codex_usage"]["unknown_attempts"], 1)
+        with self.assertRaisesRegex(RuntimeError, "unknown Codex usage"):
+            self.commission_run(self.root, self.root / "second",
+                                ["--continuation", first / "loop.db"], None)
+
+    def test_campaign_writer_lock_across_processes(self):
+        import subprocess
+        parent = self.root / "first"
+        def examine_lock(packet, account):
+            argv = [sys.executable, "-m", "campaigns.jev.commission", str(self.root),
+                    str(self.root / "competing")]
+            blocked = subprocess.run(argv, capture_output=True, text=True, timeout=10)
+            self.assertIn("BlockingIOError", blocked.stderr)
+            return dict(choice="stop", rationale="done", alternatives="review",
+                        prediction="effect"), {"thread": "first", "usage": usage()}
+        self.commission_run(self.root, parent, ["--token-limit", 100], examine_lock)
+
+    def test_timeout_uses_only_unambiguous_terminal_receipts(self):
+        import subprocess
+
+        started = dict(type="thread.started", thread_id="thread")
+        end = dict(type="turn.completed", usage=usage())
+        def lines(*events):
+            return b"".join(json.dumps(e).encode() + b"\n" for e in events)
+
+        for index, (output, known) in enumerate([
+            (lines(started, end, end), 48),
+            (lines(started), 0),
+            (lines(started) + b'{"type":"turn.completed","usage":', 0),
+            (lines(started, dict(end, usage={"input_tokens": 10})), 0),
+            (lines(started, end, dict(end, usage=usage(60))), 0),
+            (lines(started, end, dict(type="turn.started")), 0),
+        ]):
+            with self.subTest(index=index):
+                db = sqlite3.connect(":memory:")
+                self.addCleanup(db.close)
+                ledger.initialize(db)
+                ledger.reserve(db, "op", 48)
+                def account(receipt):
+                    ledger.observe(db, "op", receipt.get("thread"), receipt.get("usage"))
+                timeout = subprocess.TimeoutExpired("preflight", 350, output=output)
+                with patch.object(commission.subprocess, "run", side_effect=timeout):
+                    for _ in range(2):
+                        with self.assertRaises(subprocess.TimeoutExpired):
+                            commission.plan({}, account)
+                self.assertEqual(ledger.summary(db), dict(known_tokens=known,
+                                                         unknown_attempts=int(not known)))
+                if known:
+                    self.assertFalse(ledger.reserve(db, "next", 48))
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "unknown"):
+                        ledger.reserve(db, "next", 48)
