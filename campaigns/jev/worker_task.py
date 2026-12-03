@@ -51,15 +51,21 @@ def evaluate(answer):
     }
 
 
-def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"):
-    from . import shortlist_patch
-    if task not in ("rank-key", "shortlist-patch"):
+def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key", prediction=None):
+    from . import shortlist_patch, product_worker
+    if task not in ("rank-key", "shortlist-patch", "jev-cli-arity"):
         raise ValueError("unregistered worker task")
     if task == "shortlist-patch":
         from pathlib import Path
         if shortlist_patch.checksum(Path(shortlist_patch.__file__).read_bytes()) != "c361ad83d13d4f58d512f34ae9a374367530f57674d1bb7c0eabb4b63f010e53":
             raise ValueError("registered evaluator changed")
-    packet = TASK if task == "rank-key" else shortlist_patch.packet()
+    if task == "jev-cli-arity":
+        from pathlib import Path
+        if product_worker.sha(Path(product_worker.__file__).read_bytes()) != "a11201f1dc8eb886f518e59027e19875bb18c590dac05a894a00cd02343a49f9":
+            raise ValueError("registered product evaluator changed")
+        packet = product_worker.packet(prediction)
+    else:
+        packet = TASK if task == "rank-key" else shortlist_patch.packet()
     if (state / "loop.db").exists():
         raise ValueError("worker requires a separate state directory")
     # Persist an exclusive admission marker before any provider action.
@@ -85,7 +91,10 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
             record({"receipt": receipt})
             if not account(receipt):
                 raise ValueError("unknown worker usage")
-            artifact = evaluate(answer) if task == "rank-key" else shortlist_patch.evaluate(answer, state)
+            if task == "jev-cli-arity":
+                artifact = product_worker.evaluate(answer, state)
+            else:
+                artifact = evaluate(answer) if task == "rank-key" else shortlist_patch.evaluate(answer, state)
         except Exception as exc:
             record({"state": "failed", "reason": type(exc).__name__})
             raise

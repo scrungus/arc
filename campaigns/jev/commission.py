@@ -334,8 +334,8 @@ def main():
     parser.add_argument("--token-limit", type=int, help="persistent ARC campaign token admission limit (input + output)")
     parser.add_argument("--emergency-max-calls", type=int, help="optional per-tranche planner safety stop")
     parser.add_argument("--role-config", type=Path, help="JSON with independent mastermind and worker model/effort pairs")
-    parser.add_argument("--worker-task", choices=["rank-key", "shortlist-patch"], help="separately admit one offline-evaluated coding artifact")
-    parser.add_argument("--enable-worker-task", choices=["rank-key", "shortlist-patch"],
+    parser.add_argument("--worker-task", choices=["rank-key", "shortlist-patch", "jev-cli-arity"], help="separately admit one offline-evaluated coding artifact")
+    parser.add_argument("--enable-worker-task", choices=["rank-key", "shortlist-patch", "jev-cli-arity"],
                         help="allow the mastermind to delegate this fixed task once in this tranche")
     parser.add_argument("--worker-only", action="store_true", help="offer only the registered implementation worker and stop")
     parser.add_argument("--token-limit-mode", choices=["hard","soft"], help="initial mode for a new metered campaign; assert saved mode thereafter")
@@ -516,6 +516,8 @@ def main():
             if args.worker_only:
                 menu.clear()
             menu["worker:" + args.enable_worker_task] = "Implement and independently test a bounded synthetic SQL shortlist patch." if args.enable_worker_task == "shortlist-patch" else "Commission a worker to author a ranking-key expression and independently verify sort direction and tie behavior on the fixed synthetic fixture."
+            if args.enable_worker_task == "jev-cli-arity":
+                menu["worker:jev-cli-arity"] = "Commission a scoped Rust guard for the pinned Jev Engine CLI. Predict the observable outcome for surplus arguments and preservation of valid invocations."
             commission["enabled_worker_task"] = args.enable_worker_task
         if bootstrap:
             state_path = str(args.state.resolve())
@@ -550,7 +552,7 @@ def main():
                 commission["budget_reconciliation"] = commission["budget_reconciliation"].replace(
                     "four planner calls, ", "")
             commission["planner_budget"] = "Planner admission uses the shared campaign token budget."
-        def dispatch_selected(key, task_id=None):
+        def dispatch_selected(key, task_id=None, prediction=None):
             if not key.startswith("worker:"):
                 return dispatch(key, base)
             if key[7:] != args.enable_worker_task or campaign_db is None or limit is None:
@@ -564,7 +566,7 @@ def main():
                 raise DispatchBlocked("token limit reached")
             worker_state = args.state / ("delegated-" + args.enable_worker_task)
             worker_state.mkdir(mode=0o700)
-            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=args.enable_worker_task)
+            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=args.enable_worker_task, prediction=prediction)
             if result["state"] == "budget exhausted":
                 raise DispatchBlocked("token limit reached")
             artifact = result["artifact"]
@@ -583,6 +585,7 @@ def main():
                         None,
                         dispatch_selected,
                         task_dispatch=dispatch_selected,
+                        predicted_dispatch=dispatch_selected if args.enable_worker_task == "jev-cli-arity" else None,
                         token_limit=limit,
                         campaign_db=campaign_db,
                         campaign_id=campaign_id,

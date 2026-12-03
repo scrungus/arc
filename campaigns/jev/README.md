@@ -212,3 +212,37 @@ replacement. The controller materializes it in a disposable directory and saves
 six budgets. The next mastermind turn receives the verdict and hashes. Neither
 role needs a checkout mount or a shell. Existing fixed benchmarks still execute
 deterministically. The homelab operator session is outside this loop.
+
+### Product worker pilot
+
+`jev-cli-arity` offers a fixed engineering task against standalone Jev Engine revision
+`6f940196f8ac5a14dbe9046d19c414fcd7ba6d51`. The mastermind selects the task
+and supplies its predicted outcome. A separate worker receives the real
+`src/main.rs` and proposes a structured Rust guard. The deterministic controller
+applies that edit to the pinned Git archive. No model receives a mount or shell.
+The independent controller builds and tests both revisions in separate offline
+containers and checks CLI behavior for zero, one and two database arguments.
+Only the one-file diff, receipts and evaluator provenance are retained in the
+private tranche. Applying the candidate to the product requires separate review.
+
+At a coordinated idle boundary, with the existing budget and role config:
+
+```sh
+export ARC_JEV_PRODUCT_REPO=/path/to/operator-owned/jev-engine
+export ARC_JEV_VENDOR=/path/to/verified/jev-engine-build-vendor
+export ARC_JEV_CONTAINER=podman
+python -m campaigns.jev.commission "$CAMPAIGN" "$FRESH_TRANCHE" \
+  --continuation "$PREDECESSOR/loop.db" --role-config "$ROLES" --enable-worker-task jev-cli-arity --worker-only \
+  --emergency-max-calls 2
+```
+
+Allow for two mastermind calls and one worker against the shared token meter.
+Use the existing predecessor/continuation arguments when continuing a metered
+tranche. Prestage the pinned Rust image. Build the locked vendor tree once with
+`python -m campaigns.jev.prepare_product_vendor "$ARC_JEV_VENDOR"` using a new destination
+and the pinned product checkout. The evaluator verifies its complete digest (see
+`product_worker.py`); evaluation uses a read-only, nonroot container with no
+network, host mounts or runtime socket and 2 CPUs, 2 GiB memory and a
+180-second deadline per build. The controller needs access to the operator's
+container runtime. The offline transport test uses `ARC_RUN_PRODUCT_FIXTURE=1`
+with the same three environment variables and the pinned CLI on PATH.

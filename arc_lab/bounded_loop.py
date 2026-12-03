@@ -24,7 +24,7 @@ def digest(data):
 
 def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         token_limit=None, observe_planner=None, campaign_db=None, campaign_id=None,
-        emergency_max_calls=None, task_dispatch=None):
+        emergency_max_calls=None, task_dispatch=None, predicted_dispatch=None):
     if not 1 <= max_calls <= 4 or not 0 <= max_trials <= 12:
         raise ValueError("invalid tranche limits")
     if emergency_max_calls is not None and emergency_max_calls < 1:
@@ -152,7 +152,10 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
             break
         record("experiment_reserved", dict(choice=key, turn=turn + 1,task_id=task_id))
         try:
-            raw, summary = task_dispatch(key,task_id) if soft and task_dispatch else dispatch(key)
+            if predicted_dispatch:
+                raw, summary = predicted_dispatch(key, task_id, decision["prediction"])
+            else:
+                raw, summary = task_dispatch(key,task_id) if soft and task_dispatch else dispatch(key)
         except DispatchBlocked as exc:
             state = str(exc)
             record("dispatch_blocked", dict(choice=key, reason=state))
