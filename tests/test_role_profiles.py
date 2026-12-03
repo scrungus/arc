@@ -277,6 +277,19 @@ class RoleProfiles(unittest.TestCase):
                 before = len(server.routes)
                 self.assertEqual(invoke("tranche", *flags), report)
                 self.assertEqual(len(server.routes), before)
+                # Same mixed compact entry, offline pinned Codex mastermind and an
+                # independently metered fixture worker. Only planner calls hit the local server.
+                prior_base = base
+                base = base / "split-adapters"
+                base.mkdir()
+                before_split = len(server.routes)
+                split = invoke("trial", "--compact-handoff", "--worker-backend", "fixture",
+                               "--enable-worker-task", "rank-key", "--token-limit", "100")
+                self.assertEqual(split["results"][0]["choice"], "worker:rank-key")
+                self.assertEqual(split["codex_usage"]["known_tokens"], 100)
+                self.assertEqual(len(server.routes) - before_split, 2)
+                base = prior_base
+                before = len(server.routes)
                 base = base / "last-turn"
                 base.mkdir()
                 report = invoke("tranche", "--token-limit", "48", *flags)

@@ -15,9 +15,12 @@ import sqlite3
 import subprocess
 import tempfile
 from arc_lab import launcher
+from .fixture_inference import Fixture
+from arc_lab.inference import Failure, invoke, request_for, validate
+from arc_lab.codex_inference import Codex
 from arc_lab.bounded_loop import DispatchBlocked, run, encode, digest
-from arc_lab.token_usage import campaign_scope, exec_receipt
-from arc_lab.role_profiles import selection, profiles, cli_args
+from arc_lab.token_usage import campaign_scope
+from arc_lab.role_profiles import selection, profiles
 from .direction import profile, winnow, replay
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,55 +53,19 @@ def brief(path):
     return "\n".join(s for i, s in enumerate(lines, 1) if i not in removed) + "\n"
 
 
-def planner_events(output):
-    events = []
-    for line in output.splitlines():
-        if line.lstrip().startswith(b"{"):
-            events.append(json.loads(line))
-    return events
+BACKENDS = {"codex": Codex, "fixture": Fixture}
 
 
 def plan(packet, account, profile=None):
     profile = profile or selection("mastermind")
-    data = encode(packet)
-    slot = getattr(account, "profile_slot", None)
-    route = ["plan"]
-    if slot:
-        route = ["shared-plan"] if slot == "shared" else ["slot-plan", slot]
+    factory = BACKENDS[profile.get("backend", "codex")]
+    adapter = factory(getattr(account, "profile_slot", None)) if factory is Codex else factory()
     try:
-        proc = launcher.execute(
-            [ROOT / "runner/preflight", *route, *cli_args(profile)],
-            data, getattr(account, "launch_phase", None),
-        )
-    except subprocess.TimeoutExpired as exc:
-        # The wrapper may time out during cleanup after exec has emitted its
-        # final JSONL record. Keep the timeout as the planner outcome.
-        try:
-            events = planner_events(exc.stdout or b"")
-        except (ValueError, UnicodeDecodeError):
-            events = []
-        account({**profile, **exec_receipt(events)})
+        return invoke(adapter, request_for(packet, profile, getattr(account, "operation_id", None)), account, profile)
+    except Failure as exc:
+        if exc.kind == "deadline" and isinstance(exc.__cause__, subprocess.TimeoutExpired):
+            raise exc.__cause__
         raise
-    events = planner_events(proc.stdout)
-    receipt = {**profile, **exec_receipt(events)}
-    account(receipt)
-    if proc.returncode:
-        raise RuntimeError(
-            "isolated planner exit %d: %s"
-            % (proc.returncode, proc.stderr.decode(errors="replace")[-350:])
-        )
-    messages = [
-        e["item"]["text"]
-        for e in events
-        if e.get("type") == "item.completed" and e["item"]["type"] == "agent_message"
-    ]
-    if not messages or not any(e.get("type") == "turn.completed" for e in events):
-        raise ValueError("no completed inference")
-    return json.loads(messages[-1]), dict(
-        output_sha=digest(proc.stdout),
-        input_sha=digest(data),
-        **receipt,
-    )
 
 
 def dataset(root):
@@ -350,6 +317,8 @@ def main():
                         help="set policy at an idle boundary and exit without launching a tranche")
     parser.add_argument("--compact-handoff", action="store_true")
     parser.add_argument("--recall-evidence", action="append", default=[])
+    for role in ("mastermind", "worker"):
+        parser.add_argument("--" + role + "-backend", choices=tuple(BACKENDS), default="codex")
     args = parser.parse_args()
     from .handoff import compact, checkpoint, recall_delta, attach_recall
     if args.recall_evidence and not args.compact_handoff:
@@ -382,7 +351,21 @@ def main():
         parser.error("enable delegation only for a commission run")
     if args.worker_task and (args.dry_scan or args.emergency_max_calls is not None):
         parser.error("worker task is a separate single admission")
-    roles = profiles(args.role_config)
+    names = {r: getattr(args, r + "_backend") for r in ("mastermind", "worker")}
+    roles = profiles(args.role_config, backend_names=names)
+    adapters = {}
+    for role, settings in roles.items():
+        name = names[role]
+        if name != "codex":
+            settings["backend"] = name
+        adapters[role] = BACKENDS[name]()
+        validate(adapters[role], request_for({}, settings))
+    def readiness(role):
+        def check(db, operation):
+            launcher.preflight(db, operation, adapters[role].ready)
+        return check
+
+    custom_backend = any("backend" in settings for settings in roles.values())
     if args.emergency_max_calls is not None and args.emergency_max_calls < 1:
         parser.error("--emergency-max-calls must be positive")
     if args.token_limit is not None and args.token_limit < 0:
@@ -434,7 +417,7 @@ def main():
             if not existing_meter or args.continuation or args.resume_dec3:
                 raise ValueError("worker requires an existing campaign token budget and a separate state directory")
             from .worker_task import rank_key
-            print(json.dumps(rank_key(args.state, campaign_db, limit, roles["worker"], plan, task=args.worker_task, launch_check=launcher.preflight)))
+            print(json.dumps(rank_key(args.state, campaign_db, limit, roles["worker"], plan, task=args.worker_task, launch_check=readiness("worker"))))
             return
         filtered = brief(base / "brief.md")
         commission = dict(
@@ -444,7 +427,7 @@ def main():
             status="Already provisioned: fixed Winnow E4B Q8_0, Ollaya v0.18.0 and checked adapters. Do not rebuild evaluator/environment or reselect model. CPU exact cache passed false/reopen/version/error checks. Directional dev: Decima 12/36, Laya 19/36, Winnow 35/36 and 11/12 full triples. Cross-encoder CPU/GPU parity on eight development pairs only. Fixed-cache single run on 96 two-candidate queries: direct p50/p95 79.981/82.648ms vs cached .076/42.792ms, 162/192 hits. Unique control direct 79.903/82.632ms vs cache 80.168/82.386ms, zero hits. No retrieval or holdout quality established. H1-H6 remain open at general workload level.",
             bounds="Sealed holdout, two planner calls, two serial experiments max, 240s worker deadline per GPU job, 1200s total; no purchases, exploration tools, new models or environment setup.",
         )
-        if args.role_config:
+        if args.role_config or custom_backend:
             commission["role_profiles"]=roles
         menu = dict(MENU)
         if args.continuation:
@@ -624,7 +607,7 @@ def main():
                 raise DispatchBlocked("token limit reached")
             worker_state = args.state / ("delegated-" + name)
             worker_state.mkdir(mode=0o700)
-            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=name, prediction=prediction, spec=catalog.get(name), catalog_pin=args.worker_catalog_sha256, launch_check=launcher.preflight)
+            result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=name, prediction=prediction, spec=catalog.get(name), catalog_pin=args.worker_catalog_sha256, launch_check=readiness("worker"))
             if result["state"] == "budget exhausted":
                 raise DispatchBlocked("token limit reached")
             artifact = result["artifact"]
@@ -637,13 +620,15 @@ def main():
             # Check capacity before creating a provider operation. Every launch
             # rechecks its exact assigned slot under the host-wide durable claim.
             checked_slots = False
-            def check_async_launch(db, operation):
+            def check_async_launch(db, operation, role):
                 nonlocal checked_slots
-                if async_config["login_profile"] == "exclusive" and not checked_slots:
-                    for slot in ["mastermind", *[f"worker-{i+1}" for i in range(async_config["workers"])]]:
+                if isinstance(adapters[role], Codex) and async_config["login_profile"] == "exclusive" and not checked_slots:
+                    for slot in ((["mastermind"] if isinstance(adapters["mastermind"], Codex) else [])
+                                 + ([f"worker-{i+1}" for i in range(async_config["workers"])]
+                                    if isinstance(adapters["worker"], Codex) else [])):
                         launcher.check_slot(slot)
                     checked_slots = True
-                launcher.preflight(db, operation)
+                readiness(role)(db, operation)
             commission["async_policy_sha256"] = args.async_policy_sha256
             print(json.dumps(async_workers.run(
                 campaign_db, scope_path, args.state, commission, catalog, async_config, roles, limit, plan,
@@ -669,8 +654,8 @@ def main():
                         attach_lookup=attach_recall if args.compact_handoff else None,
                         checkpoint_packet=checkpoint if args.compact_handoff else None,
                         prepare_packet=(lambda packet: compact(packet,args.recall_evidence)) if args.compact_handoff else None,
-                        launch_check=launcher.preflight,
-                        observe_planner=(lambda packet, account: plan(packet, account, roles["mastermind"])) if args.role_config else plan,
+                        launch_check=readiness("mastermind"),
+                        observe_planner=(lambda packet, account: plan(packet, account, roles["mastermind"])) if args.role_config or custom_backend else plan,
                         max_trials=3
                         if args.resume_dec3
                         else 1

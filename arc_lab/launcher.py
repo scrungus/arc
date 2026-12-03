@@ -13,18 +13,22 @@ def phase(db, operation, name, code=None):
                    (operation, name, code))
 
 
-def preflight(db, operation):
+def probe():
+    subprocess.run([WRAPPER, "check-launcher"], stdin=subprocess.DEVNULL,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   check=True, timeout=15)
+
+
+def preflight(db, operation, probe_backend=None):
     try:
-        subprocess.run([WRAPPER, "check-launcher"], stdin=subprocess.DEVNULL,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       check=True, timeout=15)
+        (probe_backend or probe)()
     except (OSError, subprocess.SubprocessError) as exc:
         phase(db, operation, "failed_before_reservation", getattr(exc, "returncode", None))
         raise
-    phase(db, operation, "pinned_launcher_checked")
+    phase(db, operation, "pinned_launcher_checked" if probe_backend is None else "inference_backend_ready")
 
 
-def execute(args, data, record):
+def execute(args, data, record, *, timeout=350):
     # Commit intent first. A crash here is deliberately ambiguous.
     if record is None:
         raise ValueError("missing operation launch journal")
@@ -38,7 +42,7 @@ def execute(args, data, record):
     with child:
         try:
             record("wrapper_started", None)
-            stdout, stderr = child.communicate(data, timeout=350)
+            stdout, stderr = child.communicate(data, timeout=timeout)
         finally:
             if child.poll() is None:
                 child.kill()

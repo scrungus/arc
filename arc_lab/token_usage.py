@@ -84,7 +84,7 @@ def counts(usage):
     incoming, outgoing = (usage.get(k) for k in ("input_tokens", "output_tokens"))
     if any(type(v) is not int or not 0 <= v < 2**63 for v in (incoming, outgoing)):
         return None
-    if incoming == outgoing == 0:  # CLI emits Usage::default() without an update.
+    if incoming == outgoing == 0 and usage.get("arc_verified_zero") is not True:
         return None
     for name, ceiling in (("cached_input_tokens", incoming), ("reasoning_output_tokens", outgoing)):
         if name in usage and (type(usage[name]) is not int or not 0 <= usage[name] <= ceiling):
@@ -145,7 +145,10 @@ def exec_receipt(events):
     completions = [e.get("usage") for e in events if e.get("type") == "turn.completed"]
     if len(threads) != 1 or not completions or any(u != completions[0] for u in completions):
         return {}
-    return {"thread": threads.pop(), "usage": completions[0]}
+    cli_usage = completions[0]
+    if isinstance(cli_usage, dict) and "arc_verified_zero" in cli_usage:
+        return {}  # Controller-only marker must never originate in raw CLI events.
+    return {"thread": threads.pop(), "usage": cli_usage}
 
 
 def campaign_scope(db, requested_limit, *, origin=None):
