@@ -2,7 +2,7 @@
 
 import json
 import subprocess
-from . import launcher
+from . import launcher, source_edits
 from .bounded_loop import digest, encode
 from .inference import Capabilities, Failure, Result, Usage
 from .role_profiles import cli_args
@@ -55,11 +55,15 @@ class Codex:
             route = (
                 ["shared-plan"] if self.slot == "shared" else ["slot-plan", self.slot]
             )
+        edits = request.role == "worker" and source_edits.enabled(request.context)
+        context = source_edits.packet(request.context) if edits else request.context
+        if edits:
+            route.append("--source-edits-v1")
         profile = dict(requested_model=request.model, requested_effort=request.effort)
         try:
             proc = launcher.execute(
                 [launcher.WRAPPER, *route, *cli_args(profile)],
-                encode(request.context),
+                encode(context),
                 record_launch,
                 **(
                     {"timeout": request.timeout_seconds}
@@ -91,7 +95,15 @@ class Codex:
             ][-1]
             if not any(e.get("type") == "turn.completed" for e in events):
                 raise ValueError
+            if edits and len(message.encode()) > source_edits.MAX_ENVELOPE:
+                raise source_edits.Rejected("envelope_size")
             value = json.loads(message)
+            if edits:
+                value = source_edits.apply(context, value)
+        except source_edits.Rejected as exc:
+            raise Failure("invalid_output", observed, output_sha=digest(proc.stdout), subtype=str(exc)) from None
+        except json.JSONDecodeError:
+            raise Failure("invalid_output", observed, output_sha=digest(proc.stdout), subtype="malformed_json") from None
         except (AttributeError, KeyError, IndexError, TypeError, ValueError):
             raise Failure("invalid_output", observed, output_sha=digest(proc.stdout)) from None
         return Result(value, observed, digest(proc.stdout))

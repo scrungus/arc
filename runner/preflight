@@ -23,6 +23,12 @@ case "$mode" in
     if [[ "$mode" = plan ]]; then slot_status; fi
     ;;
 esac
+schema_args=()
+if [[ "$mode" = plan && "${2:-}" = --source-edits-v1 ]]; then
+ shift 2
+ set -- plan "$@"
+ schema_args=(--output-schema /etc/arc-source-edits.json)
+fi
 if [ "$#" -gt 1 ]; then
   # Only these two exec settings may cross the wrapper boundary.
   [[ "$mode" == plan && "$#" == 5 && "$2" == --model && "$3" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$ && "$4" == -c ]] || exit 2
@@ -71,6 +77,7 @@ mkdir "$stage/cli" "$stage/proxy"
 cc -static -O2 -o "$stage/cli/sentinel" "$src/sentinel.c"
 cp "$bin" "$stage/cli/codex"
 echo "$pin  $stage/cli/codex" | sha256sum -c --status
+cp "$src/source-edits.schema.json" "$stage/cli/"
 cp "$src/Containerfile.cli" "$stage/cli/Containerfile"
 cp "$src/Containerfile.proxy" "$stage/proxy/Containerfile"
 cp "$src/squid.conf" "$stage/proxy/"
@@ -163,7 +170,7 @@ if [ "$mode" != probe ]; then
    status=$("${auth[@]}" "localhost/$name-cli" login status 2>&1)
    grep -Eqi '^Logged in (using|with) ChatGPT$' <<<"$status" || exit 1
    if [ "$mode" = plan ]; then
-     timeout 90 "${auth[@]}" -i "localhost/$name-cli" "${restrictions[@]}" -c 'default_permissions="arc"' -c 'forced_login_method="chatgpt"' -c 'model_provider="openai"' exec "${@:2}" --json --ephemeral --ignore-rules --ignore-user-config --skip-git-repo-check -
+     timeout 90 "${auth[@]}" -i "localhost/$name-cli" "${restrictions[@]}" -c 'default_permissions="arc"' -c 'forced_login_method="chatgpt"' -c 'model_provider="openai"' exec "${@:2}" "${schema_args[@]}" --json --ephemeral --ignore-rules --ignore-user-config --skip-git-repo-check -
      exit
    fi
    timeout 60 "${auth[@]}" "localhost/$name-cli" "${restrictions[@]}" -c 'default_permissions="arc"' \
