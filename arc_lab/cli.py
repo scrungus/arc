@@ -213,6 +213,7 @@ def main():
                 help="explicit allowance for one advisory subscription session",
             )
             p.add_argument("--effort", choices=["low", "medium", "high"], default="low")
+            p.add_argument("--token-limit", type=int, help="planner token admission limit")
             p.add_argument("--session-seconds", type=int, default=30)
             p.add_argument(
                 "--image",
@@ -343,6 +344,10 @@ def main():
                 if a.planner_model
                 else None
             )
+            if a.token_limit is not None:
+                if settings is None:
+                    raise ValueError("--token-limit requires --planner-model")
+                settings["token_limit"] = a.token_limit
             out = lab.configure(
                 c, a.task, a.trials, a.target, a.image, settings, a.candidate
             )

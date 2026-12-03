@@ -14,6 +14,7 @@ import sqlite3
 import subprocess
 import tempfile
 from arc_lab.bounded_loop import run, encode, digest
+from arc_lab.token_usage import exec_receipt
 from .direction import profile, winnow, replay
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,7 +45,7 @@ def brief(path):
     return "\n".join(s for i, s in enumerate(lines, 1) if i not in removed) + "\n"
 
 
-def plan(packet):
+def plan(packet, account):
     data = encode(packet)
     proc = subprocess.run(
         [ROOT / "runner/preflight", "plan"],
@@ -52,15 +53,17 @@ def plan(packet):
         capture_output=True,
         timeout=350,
     )
+    events = []
+    for line in proc.stdout.splitlines():
+        if line.startswith(b"{"):
+            events.append(json.loads(line))
+    receipt = exec_receipt(events)
+    account(receipt)
     if proc.returncode:
         raise RuntimeError(
             "isolated planner exit %d: %s"
             % (proc.returncode, proc.stderr.decode(errors="replace")[-350:])
         )
-    events = []
-    for line in proc.stdout.splitlines():
-        if line.startswith(b"{"):
-            events.append(json.loads(line))
     messages = [
         e["item"]["text"]
         for e in events
@@ -71,10 +74,7 @@ def plan(packet):
     return json.loads(messages[-1]), dict(
         output_sha=digest(proc.stdout),
         input_sha=digest(data),
-        usage=next(e.get("usage") for e in events if e.get("type") == "turn.completed"),
-        thread=next(
-            e.get("thread_id") for e in events if e.get("type") == "thread.started"
-        ),
+        **receipt,
     )
 
 
@@ -311,7 +311,10 @@ def main():
     parser.add_argument("--continuation", type=Path)
     parser.add_argument("--resume-dec3", action="store_true")
     parser.add_argument("--dry-scan", action="store_true")
+    parser.add_argument("--token-limit", type=int, help="ARC job token admission limit (input + output)")
     args = parser.parse_args()
+    if args.token_limit is not None and args.token_limit < 0:
+        parser.error("--token-limit must be nonnegative")
     base = args.base.resolve()
     if args.dry_scan:
         pools = scan_design(*dataset(base / "artifacts"))
@@ -406,8 +409,10 @@ def main():
                         db,
                         commission,
                         menu,
-                        plan,
+                        None,
                         lambda key: dispatch(key, base),
+                        token_limit=args.token_limit,
+                        observe_planner=plan,
                         max_trials=3
                         if args.resume_dec3
                         else 1

@@ -20,6 +20,7 @@ else:
     assert '--no-tools' in sys.argv and 'read-only' in sys.argv and '--output-schema' in sys.argv
     assert len(os.listdir('.'))==1 and os.listdir('.')[0]=='answer.schema.json'
     assert 'choices' in json.load(sys.stdin)
+    print(json.dumps({'type':'thread.started','thread_id':'fixture'}))
     print(json.dumps({'type':'item.completed','item':{'type':'agent_message','text':json.dumps({'candidate':'index','rationale':'Test preprocessing.'})}}))
     print(json.dumps({'type':'turn.completed','usage':{'input_tokens':2,'output_tokens':3}}))
 """
@@ -51,6 +52,7 @@ class Planner(unittest.TestCase):
                 {"OPENAI_API_KEY": "test-marker", "KUBECONFIG": "test-marker"},
             ):
                 answer = run_local(l, c, str(binary))
+            self.assertEqual(l.report(c)["usage"]["codex_known_tokens"], 5)
             self.assertEqual(answer["provider_usage"]["output_tokens"], 3)
             with self.assertRaisesRegex(ValueError, "allowance"):
                 run_local(l, c, str(binary))

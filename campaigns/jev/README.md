@@ -122,3 +122,19 @@ For replay, add `--continuation "$PILOT/commission-tranche-1/loop.db"` to the co
 The separately authorized December 3 continuation retains both predecessor reports, the private amended brief and the per-pool overlap analysis. Replay the completed ledger using the same commission entry point with state `"$PILOT/commission-dec3"`, `--continuation "$PILOT/commission-tranche-1/loop.db" --resume-dec3`. Four planner calls selected the shared-corpus sweep, composition count, eight-miss replay and stop, in that order. The three attempts and two GPU reservations (240 seconds each) were charged to the fresh tranche. Wall time was 109.41 seconds. Cumulative campaign accounting reached 15 attempts and eight live research planner calls.
 
 On six new training queries sharing 24 documents enriched for all their known positives, observed binary-qrel nDCG@10 was 0.917 for BM25 and 1.000 after Winnow reranking at each tested depth. BM25 depths 3/6/12/24 covered 11/14/14/18 of the 18 exhaustive top-three positions. SciFact evidence judgments can include refutations, whereas the Winnow prompt specifically asks about support. Incomplete judgments and this small enriched corpus limit interpretation. On a constructed 96-query composition trace, structural counts were 24 pair computations versus 192 for a complete-query cache. On the measured eight-miss trace, direct and cached p95 were 81.896 ms and 19.770 ms with 192 and 9 inferences respectively. ARC proposed comparing budgeted warming with exact memoisation across a burst and workload shift, measuring foreground latency and total GPU cost. That proposed experiment has no result yet. Private final report SHA-256: `6e498541880739b510b386382f00f76780bed4f0558f21e0ff0e40942bd67252`.
+
+For a new commission job, pass `--token-limit N` to gate planner admission
+on cumulative Codex input plus output tokens in that job's state directory.
+Omitting it sets no token ceiling. Zero allows no planner starts. The existing
+call, trial and time limits still apply. A turn may take the job past its limit
+before the CLI reports usage. This measures ARC work, not subscription balance.
+A continuation opened in a separate state directory is a separate job. Its
+limit does not include earlier tranches. Historical reports are left intact.
+
+The loop commits an operation ID before inference. Its SQLite
+`codex_attempts` table and final `codex_usage` report track measured tokens
+and the count of attempts with pending or unavailable usage. An incomplete
+run requires reconciliation. The only accounting input is exec JSONL.
+Cached input and reasoning output are already included in input and output.
+Fresh ephemeral threads start at zero. A resumed thread requires its prior
+accounted baseline. Repeated completion records cannot add usage.

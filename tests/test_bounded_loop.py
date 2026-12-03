@@ -18,7 +18,7 @@ class BoundedLoop(unittest.TestCase):
                 rationale="because",
                 prediction="effect",
                 alternatives="B",
-            ), {"fake": True}
+            ), {"thread": str(packet["turn"]), "usage": {"input_tokens": 3, "output_tokens": 1}}
 
         menu = {"A": "fixed", "B": "another fixed"}
         report = run(db, "brief", menu, planner, lambda key: ({"x": 1}, 42))
