@@ -7,6 +7,7 @@ RUN apk add --no-cache bubblewrap && mkdir -p /runtime/bin /runtime/lib && \
 FROM scratch
 COPY --from=base /runtime/ /
 COPY --from=base /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --chmod=0444 source-edits.schema.json /etc/arc-source-edits.json
 COPY --chmod=0555 codex /bin/codex
 COPY --chmod=0555 sentinel /bin/arc-sentinel
 USER 65532:65532

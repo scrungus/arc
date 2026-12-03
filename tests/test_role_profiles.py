@@ -102,7 +102,7 @@ class Responses(BaseHTTPRequestHandler):
             id="msg",
             type="message",
             role="assistant",
-            content=[dict(type="output_text", text=json.dumps(answer))],
+            content=[dict(type="output_text", text=getattr(self.server,"raw_output",None) or json.dumps(answer))],
         )
         usage = dict(
             input_tokens=37,

@@ -128,7 +128,9 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
                     and set(state.iterdir()) == {path}):
                 from arc_lab.bounded_loop import digest
                 record(dict(state="failed",reason="invalid structured worker output",operation=operation,
-                            task_id=task_id,output_sha=exc.output_sha))
+                            task_id=task_id,output_sha=exc.output_sha,
+                            subtype=exc.subtype if exc.subtype in ("wrong_fields","outside_path","edit_count","unchanged",
+                            "nonunique_or_missing_anchor","overlapping_edits","source_size","envelope_size","malformed_json","invalid_utf8") else "invalid_message"))
                 raise WorkerRejected(operation,exc.output_sha,digest(path.read_bytes()),"invalid structured worker output") from None
             if not isinstance(exc, WorkerRejected):
                 record({"state": "failed", "reason": type(exc).__name__})
