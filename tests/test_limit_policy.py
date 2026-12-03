@@ -18,7 +18,7 @@ class Policy(unittest.TestCase):
                 sys, "argv", ["commission", str(base), str(base / name), *flags]
             ),
             patch.object(commission, "brief", return_value="fixture"),
-            patch.object(commission, "plan", side_effect=plan),
+            patch.object(commission.launcher, "preflight"), patch.object(commission, "plan", side_effect=plan),
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
             commission.main()

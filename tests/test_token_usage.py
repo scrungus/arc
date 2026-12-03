@@ -100,7 +100,7 @@ class TokenAccounting(unittest.TestCase):
         state = self.root / "state"
         with patch.object(sys, "argv", ["commission", str(self.root), str(state),
                                        "--token-limit", "0"]), patch.object(
-                commission, "brief", return_value="fixture"), patch("builtins.print") as out:
+                commission, "brief", return_value="fixture"), patch.object(commission.launcher, "preflight"), patch("builtins.print") as out:
             commission.main()
         report = json.loads(out.call_args.args[0])
         self.assertEqual(report["state"], "token limit reached")
@@ -110,7 +110,7 @@ class TokenAccounting(unittest.TestCase):
         argv = ["commission", str(base), str(state), *map(str, flags)]
         with patch.object(sys, "argv", argv), patch.object(
             commission, "brief", return_value="fixture"
-        ), patch.object(commission, "plan", side_effect=planner), patch(
+        ), patch.object(commission.launcher, "preflight"), patch.object(commission, "plan", side_effect=planner), patch(
             "builtins.print"
         ) as out:
             commission.main()
@@ -204,7 +204,7 @@ class TokenAccounting(unittest.TestCase):
                 def account(receipt):
                     ledger.observe(db, "op", receipt.get("thread"), receipt.get("usage"))
                 timeout = subprocess.TimeoutExpired("preflight", 350, output=output)
-                with patch.object(commission.subprocess, "run", side_effect=timeout):
+                with patch.object(commission.launcher, "execute", side_effect=timeout):
                     for _ in range(2):
                         with self.assertRaises(subprocess.TimeoutExpired):
                             commission.plan({}, account)

@@ -58,7 +58,7 @@ class WorkerTerminal(unittest.TestCase):
                 account(receipt)
                 answer = {"choice":"worker:jev-cli-arity","rationale":"fixture","prediction":"reject extras","alternatives":"stop"} if profile is None else {"path":"../forbidden"}
                 return answer, receipt
-            with patch.object(sys, "argv", flags), patch.object(commission, "brief", return_value="fixture"), patch.object(product_worker, "sources", return_value={product_worker.PATH:b"fixture"}), patch.object(commission, "plan", side_effect=invoke) as transport:
+            with patch.object(sys, "argv", flags), patch.object(commission, "brief", return_value="fixture"), patch.object(product_worker, "sources", return_value={product_worker.PATH:b"fixture"}), patch.object(commission.launcher, "preflight"), patch.object(commission, "plan", side_effect=invoke) as transport:
                 for _ in range(2):
                     out = io.StringIO()
                     with contextlib.redirect_stdout(out):
