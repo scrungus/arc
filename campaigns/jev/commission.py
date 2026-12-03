@@ -303,6 +303,7 @@ def main():
     parser.add_argument("--resume-dec3", action="store_true")
     parser.add_argument("--dry-scan", action="store_true")
     parser.add_argument("--token-limit", type=int, help="persistent ARC campaign token admission limit (input + output)")
+    parser.add_argument("--continuation-trials", type=int, choices=range(1,13), help="maximum registered trials in a scoped serial continuation (default 1)")
     parser.add_argument("--emergency-max-calls", type=int, help="optional per-tranche planner safety stop")
     parser.add_argument("--role-config", type=Path, help="JSON with independent mastermind and worker model/effort pairs")
     parser.add_argument("--worker-task", choices=["rank-key", "shortlist-patch", "jev-cli-arity"], help="separately admit one offline-evaluated coding artifact")
@@ -321,6 +322,10 @@ def main():
     for role in ("mastermind", "worker"):
         parser.add_argument("--" + role + "-backend", choices=tuple(BACKENDS), default="codex")
     args = parser.parse_args()
+    if args.continuation_trials is not None and (not args.continuation or args.resume_dec3 or args.async_policy
+            or args.set_token_limit_mode or args.worker_task or args.dry_scan):
+        parser.error("--continuation-trials requires a serial campaign continuation")
+    trial_limit = 3 if args.resume_dec3 else (args.continuation_trials or 1) if args.continuation else 2
     from .handoff import compact, checkpoint, recall_delta, attach_recall
     if args.recall_evidence and not args.compact_handoff:
         parser.error("recall requires compact handoff")
@@ -443,6 +448,8 @@ def main():
             blob, pin = row
             report = json.loads(blob)
             scoped_prior = report.get("campaign_id")
+            if args.continuation_trials is not None and not scoped_prior:
+                raise ValueError("trial override requires a registered metered predecessor")
             if scoped_prior and scoped_prior != campaign_id:
                 raise ValueError("continuation belongs to a different campaign")
             if digest(blob) != pin:
@@ -474,7 +481,7 @@ def main():
                     commission["research_context"] = (report.get("research_context", []) + contexts)[-4:]
                 commission["budget_reconciliation"] = (
                     "Continue from the recorded campaign report. This tranche permits "
-                    "one serial experiment within the existing worker and wall deadlines."
+                    f"up to {trial_limit} serial trials within the existing worker and wall deadlines."
                 )
             elif pin == DEC3_REPORT and not args.resume_dec3:
                 bootstrap = True
@@ -501,7 +508,9 @@ def main():
                 commission["budget_reconciliation"] = (
                     "Count eleven prior activities conservatively, including the failed B2 admission and the one-request CUDA packaging check. Original 12-attempt envelope leaves one dispatch. Second call may interpret and stop. GPU ceilings leave more than one 240-second reservation."
                 )
-            commission["remaining_trial_slots"] = 1
+            commission["remaining_trial_slots"] = trial_limit
+            if scoped_prior:
+                commission["bounds"] = commission["bounds"].replace("two serial experiments max", f"{trial_limit} serial trials max")
             commission["prior_report"] = report
             commission["prior_report_sha256"] = pin
             if scoped_prior and any(r["choice"]=="specify_build" for r in report["results"]):
@@ -545,7 +554,7 @@ def main():
                 raise ValueError("missing verified second report")
             commission.update(
                 prior_second_report=report2,
-                remaining_trial_slots=3,
+                remaining_trial_slots=trial_limit,
                 budget_reconciliation="Previous envelope consumed 12 attempts and 4 live campaign planner calls. Fresh authorized tranche: up to three attempts, four planner calls, serial, 240 GPU seconds per attempt (720s total maximum), 1200 wall seconds. Stop when appropriate.",
                 bounds="Use fixed existing capabilities, no paid inference, new services or access. Holdout remains sealed.",
                 additional_evidence="Six prior pools: BM25 ranks of Winnow top three in scorer order: (1,5,2), (1,2,4), (1,10,20), (1,19,8), (1,6,8), (1,12,8). All six benefit by widening 3 to 12. Uniform 12 retains 16/18. Overlap is not relevance. SciFact document qrels are incomplete evidence-retrieval judgments; evidence can refute as well as support a claim, whereas frozen Winnow question asks support. Treat unjudged as zero only for conventional observed-qrel metrics. These are training pools enriched for known positives.",
@@ -646,7 +655,28 @@ def main():
                 launch_check=check_async_launch,
                 compact_recall=args.recall_evidence if args.compact_handoff else None)))
             return
+        if args.continuation and scoped_prior and not report.get("pending_worker"):
+            # A fresh directory cannot consume a completed predecessor a second time.
+            with campaign_db:
+                campaign_db.execute("CREATE TABLE IF NOT EXISTS serial_successors(predecessor TEXT PRIMARY KEY, state TEXT NOT NULL, trials INTEGER NOT NULL)")
+                claim = (str(args.state.resolve()), trial_limit)
+                campaign_db.execute("INSERT OR IGNORE INTO serial_successors VALUES(?,?,?)", (pin,*claim))
+                saved = campaign_db.execute("SELECT state,trials FROM serial_successors WHERE predecessor=?", (pin,)).fetchone()
+                if saved != claim:
+                    from .waive_receipt import allows_replacement
+                    if saved[0]==claim[0] or not allows_replacement(campaign_db,Path(saved[0])/"loop.db",args.continuation):
+                        raise ValueError("predecessor already bound to another serial continuation or trial limit")
+                    campaign_db.execute("UPDATE serial_successors SET state=?,trials=? WHERE predecessor=?", (*claim,pin))
         with closing(sqlite3.connect(args.state / "loop.db")) as db, db:
+            # Keep pre-upgrade finished checkpoints replayable with their original
+            # one-trial wording. The loop still verifies the full contract and hashes.
+            if args.continuation and scoped_prior and trial_limit==1 and args.continuation_trials is None and db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='loop_events'").fetchone():
+                finished = db.execute("SELECT payload FROM loop_events WHERE kind='finished'").fetchone()
+                if finished and "trial_limit" not in json.loads(finished[0]):
+                    commission["bounds"] = commission["bounds"].replace("1 serial trials max","two serial experiments max")
+                    commission["budget_reconciliation"] = commission["budget_reconciliation"].replace(
+                        "up to 1 serial trials","one serial experiment")
             print(
                 json.dumps(
                     run(
@@ -668,11 +698,7 @@ def main():
                         prepare_packet=(lambda packet: compact(packet,args.recall_evidence)) if args.compact_handoff else None,
                         launch_check=readiness("mastermind"),
                         observe_planner=(lambda packet, account: plan(packet, account, roles["mastermind"])) if args.role_config or custom_backend else plan,
-                        max_trials=3
-                        if args.resume_dec3
-                        else 1
-                        if args.continuation
-                        else 2,
+                        max_trials=trial_limit, note_choices=("specify_build",),
                         max_calls=4 if args.resume_dec3 else 2,
                     ),
                     indent=2,

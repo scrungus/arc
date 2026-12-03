@@ -121,6 +121,10 @@ def compact(packet, recall=()):
     failure = c.get("prior_report", {}).get("failed_worker")
     if failure:
         result["failed_worker_as_evidence"] = {k:failure[k] for k in ("task","choice","worker","journal_sha256","reason")}
+    for record in reversed(packet.get("results", [])):
+        if record["choice"]=="specify_build" and "request_note" in record:
+            result["current_build_request_as_evidence"] = record["request_note"]
+            break
     if c.get("build_request_evidence"):
         result["build_request_as_evidence"] = c["build_request_evidence"]
     if set(packet)-{"commission","available","instructions","turn","reviews","results"}:
