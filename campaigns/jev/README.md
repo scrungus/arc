@@ -433,3 +433,5 @@ alone is insufficient. Keep dispatch disabled if those proofs are unavailable.
 A race after the initial readiness check may strand an unknown operation;
 use the existing audited ledger process. Releasing a profile never settles
 a provider receipt.
+
+The commission supports per-role inference adapters. See the [v1 backend contract](../../docs/inference-backends.md).

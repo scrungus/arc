@@ -100,7 +100,7 @@ def reserve(
         raise ValueError("invalid async login profile mode")
     op = str(uuid4())
     if launch_check:
-        launch_check(db, op)
+        launch_check(db, op, role["role"])
     with db:
         db.execute("BEGIN IMMEDIATE")
         usage = token_usage.summary(db)
@@ -175,6 +175,7 @@ def perform(path, op, packet, role, invoke):
 
         from arc_lab import launcher
 
+        charge.operation_id = op
         charge.profile_slot = db.execute(
             "SELECT slot FROM async_profile_slots WHERE id=?", (op,)).fetchone()[0]
         charge.launch_phase = lambda name, code: launcher.phase(db, op, name, code)

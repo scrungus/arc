@@ -25,13 +25,23 @@ def selection(role, model=None, effort=None):
     return dict(role=role, requested_model=model, requested_effort=effort)
 
 
-def profiles(path):
+def profiles(path, *, backend_names=None):
     config = json.loads(Path(path).read_text()) if path else {}
     if not isinstance(config, dict) or set(config) - set(ROLES):
         raise ValueError("unknown role or invalid role config")
+    codex_config = {}
     result = {}
     for role in ROLES:
         value = config.get(role, {})
+        if backend_names and backend_names[role] != "codex":
+            if (not isinstance(value, dict) or set(value) - {"model", "effort"} or
+                    any(not isinstance(v, str) or not 0 < len(v) <= 128 for v in value.values())):
+                raise ValueError("invalid role selection")
+            result[role] = dict(role=role, requested_model=value.get("model"),
+                                requested_effort=value.get("effort"))
+            continue
+        if role in config:
+            codex_config[role] = value
         if not isinstance(value, dict) or (
             role in config and set(value) != {"model", "effort"}
         ):
@@ -39,7 +49,7 @@ def profiles(path):
         result[role] = selection(role, value.get("model"), value.get("effort"))
         if role in config and result[role]["requested_model"] is None:
             raise ValueError("empty model override")
-    if config:
+    if codex_config:
         with tempfile.TemporaryDirectory() as home:
             proc = subprocess.run(
                 ["codex", "debug", "models", "--bundled"],
@@ -52,7 +62,7 @@ def profiles(path):
             m["slug"]: {v["effort"] for v in m["supported_reasoning_levels"]}
             for m in json.loads(proc.stdout)["models"]
         }
-        for role in config:
+        for role in codex_config:
             if config[role]["effort"] not in catalog.get(config[role]["model"], set()):
                 raise ValueError(f"unsupported bundled model/effort for {role}")
     return result

@@ -126,6 +126,7 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         def account(receipt):
             return token_usage.observe(usage_db, operation, receipt.get("thread"), receipt.get("usage"))
 
+        account.operation_id = operation
         if launch_check:
             from .launcher import phase
             account.launch_phase = lambda name, code: phase(usage_db, operation, name, code)

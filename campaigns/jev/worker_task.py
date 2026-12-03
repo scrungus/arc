@@ -91,6 +91,7 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
                 db, operation, receipt.get("thread"), receipt.get("usage")
             )
 
+        account.operation_id = operation
         if launch_check:
             from arc_lab.launcher import phase
             account.launch_phase = lambda name, code: phase(db, operation, name, code)
