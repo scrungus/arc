@@ -101,6 +101,7 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
     lookup_delta = None
     decision_packet = None
     reviews = []
+    failed_worker = None
     turns = range(max_calls) if token_limit is None else count()
     if emergency_max_calls is not None:
         turns = islice(turns, emergency_max_calls)
@@ -230,6 +231,8 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
                 limit_policy.reject_worker(usage_db, task_id, key, *exc.audit)
             record("worker_failed", dict(task_id=task_id or operation, worker=exc.audit[0],
                                          output_sha=exc.audit[1], journal_sha=exc.audit[2], reason=exc.audit[3]))
+            failed_worker = dict(task=task_id or operation, choice=key, worker=exc.audit[0],
+                                 journal_sha256=exc.audit[2],reason=exc.audit[3])
             state = "worker artifact rejected"
             break
         except DispatchBlocked as exc:
@@ -260,6 +263,8 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         elapsed_s=round(time.time() - start, 2),
         state=state,
     )
+    if failed_worker:
+        report["failed_worker"] = failed_worker
     if queued:
         report["pending_worker"] = queued
     if checkpoint_packet and decision_packet is not None:

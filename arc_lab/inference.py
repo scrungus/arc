@@ -41,9 +41,9 @@ class Result:
 
 
 class Failure(RuntimeError):
-    def __init__(self, kind, usage=Usage()):
+    def __init__(self, kind, usage=Usage(), *, output_sha=None):
         super().__init__(kind)
-        self.kind, self.usage = kind, usage
+        self.kind, self.usage, self.output_sha = kind, usage, output_sha
 
 
 @dataclass(frozen=True)
@@ -134,7 +134,7 @@ def invoke(backend, request, account, profile):
     if not isinstance(result.value, dict) or not re.fullmatch(
         r"[0-9a-f]{64}", result.output_sha
     ):
-        raise Failure("invalid_output", result.usage)
+        raise Failure("invalid_output", result.usage, output_sha=result.output_sha)
     return result.value, dict(
         receipt, output_sha=result.output_sha, input_sha=digest(encode(request.context))
     )
