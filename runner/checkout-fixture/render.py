@@ -11,11 +11,11 @@ HERE=Path(__file__).parent
 RUST="docker.io/library/rust@sha256:45c1c35cd364b8055e9e86f8ecd3e8c874b2dcb658d8a4f94b5d111aa0d651a2"
 def sha(b): return hashlib.sha256(b).hexdigest()
 
-def render(operation):
+def render(operation, *, pins_file=HERE/"images.json"):
     if str(UUID(operation)) != operation: raise ValueError("canonical UUID required")
-    pins=json.loads((HERE/"images.json").read_text())
+    pins=json.loads(pins_file.read_text())
     cli=pins["cli"]; control=pins["control"]
-    binding=dict(operation=operation,revision=pins["fixture_git"],environment=sha((HERE/"images.json").read_bytes()),
+    binding=dict(operation=operation,revision=pins["fixture_git"],environment=sha(pins_file.read_bytes()),
                  path="src/main.rs",base_sha256=sha(SEED["src/main.rs"].encode()))
     volumes={"work":("16Mi","/work"),"ipc":("16Mi","/arc-check"),"profile":("16Mi","/profile"),"tmp":("128Mi","/tmp"),"worker-tmp":("16Mi","/tmp")}
     def c(name,image,command,args,cpu,mem,mounts):

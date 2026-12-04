@@ -29,11 +29,15 @@ def reviewed_roles(planned,actual):
                 if set(mount)-set(original)-{"readOnly"}: return False
     return True
 
-def collect(operation,job_uid,directory,request=kube.api):
+def collect(operation,job_uid,directory,request=kube.api,*,scoped=False):
     who=request("POST","/apis/authentication.k8s.io/v1/selfsubjectreviews",
                 {"apiVersion":"authentication.k8s.io/v1","kind":"SelfSubjectReview"},expected=201)
     if who["status"]["userInfo"]["username"]!=kube.CONTROLLER: raise ValueError("wrong dispatcher")
-    template=render(operation)
+    if scoped:
+        from scoped_job import job
+        template=job(operation)
+    else:
+        template=render(operation)
     name=template["metadata"]["name"]
     job=request("GET",kube.JOBS+"/"+name)
     if job["metadata"]["uid"]!=job_uid or not matches(template,job): raise ValueError("Job differs from submitted fixture")
@@ -94,6 +98,10 @@ def collect(operation,job_uid,directory,request=kube.api):
         fixture_accounting.persist(meterdir,first)
     if measurements is None: raise ValueError("terminal supervisor measurement unavailable")
     if code!=0: raise ValueError("worker failed; see retained resource evidence")
+    if scoped:
+        build=[r for r in pod["status"].get("initContainerStatuses",[]) if r.get("name")=="build"]
+        if len(build)!=1 or build[0].get("restartCount")!=0 or build[0].get("state",{}).get("terminated",{}).get("exitCode")!=0:
+            raise ValueError("independent fixed build did not complete")
     artifact=handoff.terminal_candidate(job,pod,job_uid,binding,SEED["src/main.rs"].encode(),json.dumps(log("collector")).encode())
     if artifact["source"]!=FINAL: raise ValueError("independent synthetic grade failed")
     report=fixture_accounting.verify(supervisor,operation,uid)
@@ -110,5 +118,6 @@ def collect(operation,job_uid,directory,request=kube.api):
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("operation");parser.add_argument("job_uid");parser.add_argument("private_evidence_directory",type=Path)
+    parser.add_argument("--scoped",action="store_true")
     args=parser.parse_args()
-    print(collect(args.operation,args.job_uid,args.private_evidence_directory))
+    print(collect(args.operation,args.job_uid,args.private_evidence_directory,scoped=args.scoped))
