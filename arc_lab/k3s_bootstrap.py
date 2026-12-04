@@ -37,6 +37,26 @@ def verify_producer(producer,scoped_job):
             raise ValueError("changed registered producer")
 
 
+PINSET = "485a1f8ecaf690a20a2913e66554ea274019675126bbd353167269551032726e"
+POLICY = "025b2d1652f39303cd74bac987cb2f7dca4ca73c5af0cc4a731403f14686ded4"
+
+
+def registered_pins(scoped_job):
+    template=scoped_job.job("00000000-0000-4000-8000-000000000001")
+    if digest(template)!=POLICY:
+        raise ValueError("changed scoped job policy")
+    spec=template["spec"]["template"]["spec"]
+    return dict(producer=PRODUCER,backend="k3s",fixture_revision=FIXTURE_REV,image_manifest=PINS,
+                job_policy=POLICY,images={c["name"]:c["image"] for c in spec["initContainers"]+spec["containers"]})
+
+
+def begin_attempt(db,operation,origin,pins):
+    db.execute("""CREATE TABLE IF NOT EXISTS scoped_bootstrap_attempts
+        (operation TEXT PRIMARY KEY, origin TEXT NOT NULL, pins TEXT NOT NULL, outcome TEXT)""")
+    db.execute("INSERT INTO scoped_bootstrap_attempts VALUES(?,?,?,NULL)",
+               (operation,origin,json.dumps(pins,sort_keys=True)))
+
+
 def observe(db, *, operation, job_uid, required, producer, scoped_job, request, expected_pod_uid=None):
     """Trusted composition seam. Caller supplies registered modules and controller API transport.
 
@@ -47,13 +67,31 @@ def observe(db, *, operation, job_uid, required, producer, scoped_job, request, 
     if set(required)-set(CAPABILITIES+UNPROVEN):
         raise ValueError("unregistered scope")
     verify_producer(producer,scoped_job)
-    template=scoped_job.job(operation)
+    registered_pins(scoped_job)
     with TemporaryDirectory() as tmp:
         try:
             path=producer.collect(operation,job_uid,Path(tmp),request=request,scoped=True)
         except ValueError as exc:
-            # Exceptions grant no stages. Only fixed strings from the verifier are classified.
-            return dict(origin=origin,activation="blocked",passed=[],failure=failure(str(exc)))
+            result=dict(origin=origin,activation="blocked",passed=[],failure=failure(str(exc)))
+            resource=Path(tmp)/"resources"/("checkout-"+operation+".json")
+            if not resource.exists():
+                return result
+            row=json.loads(resource.read_bytes())
+            if (row.get("operation")!=operation or row.get("job_uid")!=job_uid or
+                    not expected_pod_uid or row.get("pod_uid")!=expected_pod_uid or row.get("container")!="worker"):
+                if expected_pod_uid is not None: raise ValueError("unbound scoped resource receipt") from None
+                return result
+            # File exists only after the pinned collector checked template, ownership and Pod UID.
+            # Only its validated diagnostic is retained, never raw supervisor output.
+            diag=row.get("diagnostic")
+            code=row.get("exit")
+            if type(code) is int:
+                result["failure"]["exit"]=code
+            if diag and type(code) is int and code!=0:
+                result["failure"]=dict(stage=diag["stage"],reason=diag["stderr"],exit=code,
+                                       diagnostic=diag,retry="review_worker_preflight")
+            result.update(job_uid=job_uid,pod_uid=expected_pod_uid)
+            return result
         raw=path.read_bytes()
         proof=json.loads(raw)
     bound=proof["collector"]
@@ -62,10 +100,7 @@ def observe(db, *, operation, job_uid, required, producer, scoped_job, request, 
             or bound["operation"]!=operation or bound["revision"]!=FIXTURE_REV or bound["environment"]!=PINS
             or proof["candidate_sha256"]!=FINAL):
         raise ValueError("unbound scoped collector receipt")
-    spec=template["spec"]["template"]["spec"]
-    pins=dict(producer=PRODUCER,backend="k3s",fixture_revision=FIXTURE_REV,image_manifest=PINS,
-              job_policy=digest(scoped_job.job("00000000-0000-4000-8000-000000000001")),
-              images={c["name"]:c["image"] for c in spec["initContainers"]+spec["containers"]})
+    pins=registered_pins(scoped_job)
     key=digest([origin,operation,job_uid])
     # The verifier compares the complete candidate to its registered FINAL bytes.
     artifact=dict(transport="collector_pod_log",direction="outbound",payload_type="fixed_synthetic_rust_file",
@@ -85,14 +120,23 @@ def observe(db, *, operation, job_uid, required, producer, scoped_job, request, 
 
 
 def planner_evidence(db):
-    """Surface only already verified observations from the actual controller API."""
-    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='k3s_bootstrap_observations'").fetchone():
+    """Most recent admitted controller attempt for the exact rendered template (including failures)."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='scoped_bootstrap_attempts'").fetchone():
         return None
-    row=db.execute("""SELECT receipt FROM k3s_bootstrap_observations
-        WHERE json_extract(receipt,'$.origin')='controller_api' ORDER BY rowid DESC LIMIT 1""").fetchone()
-    if row is None:
-        return None
-    receipt=json.loads(row[0])
-    return dict(backend="k3s",scope="fixed synthetic Rust fixture",producer=PRODUCER,
-                evidence_sha256=receipt["collector_sha256"],pins=receipt["pins"],artifact=receipt.get("artifact"),
-                passed=list(CAPABILITIES),untested=list(UNPROVEN))
+    rows=db.execute("""SELECT operation,pins,outcome FROM scoped_bootstrap_attempts
+        WHERE origin='controller_api' ORDER BY rowid DESC""")
+    row=next((row for row in rows if digest(json.loads(row[1]))==PINSET),None)
+    if not row: return None
+    operation,pins,outcome=row
+    packet=dict(operation=operation,backend="k3s",scope="fixed synthetic Rust fixture",
+                pins=json.loads(pins),passed=[],untested=list(CAPABILITIES+UNPROVEN))
+    if not outcome: return dict(packet,state="unreconciled")
+    result=json.loads(outcome)
+    if "receipt" not in result:
+        return dict(packet,state="blocked",failure=result["failure"],
+                    **{k:result[k] for k in ("job_uid","pod_uid") if k in result})
+    receipt=result["receipt"]
+    if receipt["origin"]!="controller_api" or receipt["operation"]!=operation or receipt["pins"]!=packet["pins"]:
+        raise ValueError("unbound planner evidence")
+    return dict(packet,state="observed",evidence_sha256=receipt["collector_sha256"],
+                artifact=receipt["artifact"],passed=list(CAPABILITIES),untested=list(UNPROVEN))

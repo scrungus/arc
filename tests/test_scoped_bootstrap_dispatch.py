@@ -44,7 +44,7 @@ class ScopedDispatch(unittest.TestCase):
             self.created+=1
             self.job=copy.deepcopy(body)
             self.job["metadata"]["uid"]=self.uid
-            self.job["status"]=dict(conditions=[dict(type="Complete",status="True")])
+            self.job["status"]=dict(conditions=[dict(type="Failed" if self.mode.startswith("worker_fail") else "Complete",status="True")])
             self.name=body["metadata"]["name"]
             self.spec=body["spec"]["template"]["spec"]
             return self.job
@@ -55,6 +55,10 @@ class ScopedDispatch(unittest.TestCase):
                     self.assertEqual(db.execute("SELECT state FROM scoped_dispatch").fetchone(),("observed",))
                     self.assertEqual(db.execute("SELECT count(*) FROM k3s_bootstrap_observations").fetchone(),(1,))
                     self.assertIsNone(k3s_bootstrap.planner_evidence(db))
+                if self.mode=="worker_fail":
+                    outcome=json.loads(db.execute("SELECT outcome FROM scoped_bootstrap_attempts").fetchone()[0])
+                    self.assertEqual(outcome["failure"]["exit"],1)
+                    self.assertEqual(outcome["failure"]["reason"],"permission_denied")
             self.deleted+=1
             return {}
         if path==patch_executor.JOBS+"/"+self.name:
@@ -65,11 +69,19 @@ class ScopedDispatch(unittest.TestCase):
         pod=dict(metadata=dict(name=self.name+"-abc",uid=self.puid,namespace="arc",ownerReferences=[
             dict(kind="Job",name=self.name,uid=self.uid,controller=True)]),spec=self.spec,
             status=dict(phase="Succeeded",initContainerStatuses=[stopped("worker"),stopped("build")],containerStatuses=[stopped("collector")]))
+        if self.mode.startswith("worker_fail"):
+            pod["status"].update(phase="Failed",containerStatuses=[])
+            pod["status"]["initContainerStatuses"][0]["state"]["terminated"]["exitCode"]=1
         if "labelSelector" in path: return dict(items=[pod])
         if "/log?" not in path:
             self.reads+=1
             if self.mode=="replace" and self.reads==1: pod["metadata"]["uid"]="other"
             return pod
+        if "container=worker" in path and self.mode.startswith("worker_fail"):
+            return dict(version=1,fixture=True,operation=self.op,pod_uid="wrong" if self.mode=="worker_fail_wrong" else self.puid,container="worker",
+                        exit=1,wall_usec=9,child_user_usec=1,child_system_usec=1,child_maxrss_kib=10,
+                        diagnostic=dict(stage="cli_exit",stderr="permission_denied",tmp="ready",
+                                        checker_socket=True,issuer_listening=True),untrusted="raw private text")
         if "container=worker" in path:
             return dict(version=1,fixture=True,operation=self.op,pod_uid=self.puid,container="worker",exit=0,
                         wall_usec=10,child_user_usec=1,child_system_usec=1,child_maxrss_kib=10,
@@ -110,4 +122,52 @@ class ScopedDispatch(unittest.TestCase):
         with sqlite3.connect(self.progress) as db:
             db.execute("CREATE TABLE k3s_bootstrap_observations (incompatible TEXT)")
         with self.assertRaises(sqlite3.DatabaseError): self.invoke()
+        self.assertEqual(self.deleted,1)
+
+
+    def test_failed_worker_preserves_bounded_diagnostic(self):
+        self.mode="worker_fail"
+        result=self.invoke()
+        self.assertEqual(result["failure"]["reason"],"permission_denied")
+        self.assertEqual(result["failure"]["stage"],"cli_exit")
+        self.assertEqual(result["failure"]["exit"],1)
+        self.assertEqual(result["passed"],[])
+        self.assertNotIn("raw private text",json.dumps(result))
+        self.assertEqual(self.deleted,1)
+        with sqlite3.connect(self.progress) as db:
+            self.assertIsNone(k3s_bootstrap.planner_evidence(db))
+            self.assertEqual(db.execute("SELECT state FROM scoped_dispatch").fetchone(),("blocked_cleaned",))
+
+    def test_latest_exact_controller_attempt_supersedes_success(self):
+        # Query-only fixtures in this private disposable DB exercise the live-origin selector.
+        result=self.invoke()
+        pins=result["receipt"]["pins"]
+        with sqlite3.connect(self.progress) as db:
+            def append(origin,contract,outcome=None):
+                op=str(uuid4())
+                k3s_bootstrap.begin_attempt(db,op,origin,contract)
+                if outcome is not None:
+                    if "receipt" in outcome:
+                        outcome["receipt"].update(origin=origin,operation=op)
+                    db.execute("UPDATE scoped_bootstrap_attempts SET outcome=? WHERE operation=?",(json.dumps(outcome),op))
+                return op
+            first=append("controller_api",pins,result)
+            self.assertEqual(k3s_bootstrap.planner_evidence(db)["operation"],first)
+            blocked=dict(failure=dict(stage="cli_exit",exit=1,reason="permission_denied"))
+            second=append("controller_api",pins,blocked)
+            append("simulated_api",pins)
+            append("controller_api",dict(pins,images={}))
+            packet=k3s_bootstrap.planner_evidence(db)
+            self.assertEqual((packet["operation"],packet["state"],packet["passed"]),(second,"blocked",[]))
+            self.assertEqual(packet["failure"],blocked["failure"])
+            append("controller_api",pins)
+            self.assertEqual(k3s_bootstrap.planner_evidence(db)["state"],"unreconciled")
+
+
+    def test_wrong_supervisor_identity_withholds_diagnostic(self):
+        self.mode="worker_fail_wrong"
+        result=self.invoke()
+        self.assertEqual(result["passed"],[])
+        self.assertNotIn("diagnostic",result["failure"])
+        self.assertEqual(result["failure"]["reason"],"insufficient_verified_evidence")
         self.assertEqual(self.deleted,1)
