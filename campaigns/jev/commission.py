@@ -664,6 +664,10 @@ def main():
                 record=environment_review.bootstrap.latest(review_db,environment_offer["proposed"])
                 if record:
                     packet=dict(packet,environment_bootstrap=record)
+                from arc_lab.k3s_bootstrap import planner_evidence
+                observed=planner_evidence(review_db)
+                if observed:
+                    packet=dict(packet,k3s_bootstrap=observed)
             return packet
         def dispatch_selected(key, task_id=None, prediction=None):
             if environment_offer and key=="preflight-cargo-feedback" and key in menu:

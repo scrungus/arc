@@ -71,7 +71,9 @@ def finish(db, record, passed, reason=None, proof=None):
     code = reason or (stage if stage in STAGES else "unverified")
     updated = dict(record, passed=passed, state="verified" if ready else "blocked",
                    first_missing=stage, reason=None if ready else code,
-                   hint=None if ready else HINTS.get(code,HINTS["unverified"]), proof=proof)
+                   hint=None if ready else HINTS.get(code,HINTS["unverified"]), proof=proof,
+                   retry=("not_needed" if ready else "verify_image_availability_before_new_attempt"
+                          if code=="image_unavailable" else "change_reviewed_contract_or_supply_missing_probe"))
     with db:
         changed=db.execute("UPDATE environment_bootstrap SET record=? WHERE attempt=? AND record=?",
                            (json.dumps(updated),record["attempt"],json.dumps(record))).rowcount
