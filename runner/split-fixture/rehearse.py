@@ -8,6 +8,7 @@ import secrets
 import subprocess
 import sys
 from worker import BASE, REV, PATH
+from project_guidance import collect, for_model
 
 HERE=Path(__file__).resolve().parent
 PYTHON="docker.io/library/python@sha256:1475c4f5b6bcb7d35e57661d6f5d7429ec4041275633c15f2b49350ac898276d"
@@ -29,7 +30,6 @@ def checkpoint(root,name,value):
 def main(directory,operation,discrete=False,checkout=None,commit=None):
     from uuid import UUID
     if str(UUID(operation))!=operation: raise ValueError("canonical operation required")
-    from project_guidance import collect, for_model
     if (checkout is None)!=(commit is None): raise ValueError("checkout and commit are a pair")
     guidance=collect(checkout,commit,PATH) if checkout is not None else None
     if guidance:
