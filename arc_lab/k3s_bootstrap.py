@@ -30,7 +30,14 @@ def failure(reason, stderr=b""):
     return {"stage":"unknown","reason":"insufficient_verified_evidence","retry":"reconcile_existing_operation"}
 
 
-def observe(db, *, operation, job_uid, required, producer, scoped_job, request):
+def verify_producer(producer,scoped_job):
+    # Fail before invoking the transport if the registered verifier or renderer changed.
+    for module,expected in ((producer,"40f4c9c865d26bc5d110b4df7b079e545bbcda7247976c10f733005cf259fe2e"),(scoped_job,"136c97ef7049cfdf608637cdc20ef5e35b1978e43813ecb97db835b2b0b70e4b")):
+        if hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest()!=expected:
+            raise ValueError("changed registered producer")
+
+
+def observe(db, *, operation, job_uid, required, producer, scoped_job, request, expected_pod_uid=None):
     """Trusted composition seam. Caller supplies registered modules and controller API transport.
 
     Always recollect from an already admitted Job. No caller-supplied report, file, passing
@@ -39,10 +46,7 @@ def observe(db, *, operation, job_uid, required, producer, scoped_job, request):
     origin="controller_api" if request is producer.kube.api else "simulated_api"
     if set(required)-set(CAPABILITIES+UNPROVEN):
         raise ValueError("unregistered scope")
-    # Fail before invoking the transport if the registered verifier or renderer changed.
-    for module,expected in ((producer,"40f4c9c865d26bc5d110b4df7b079e545bbcda7247976c10f733005cf259fe2e"),(scoped_job,"136c97ef7049cfdf608637cdc20ef5e35b1978e43813ecb97db835b2b0b70e4b")):
-        if hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest()!=expected:
-            raise ValueError("changed registered producer")
+    verify_producer(producer,scoped_job)
     template=scoped_job.job(operation)
     with TemporaryDirectory() as tmp:
         try:
@@ -54,6 +58,7 @@ def observe(db, *, operation, job_uid, required, producer, scoped_job, request):
         proof=json.loads(raw)
     bound=proof["collector"]
     if (proof["operation"]!=operation or proof["job_uid"]!=job_uid or not proof["pod_uid"]
+            or (expected_pod_uid is not None and proof["pod_uid"]!=expected_pod_uid)
             or bound["operation"]!=operation or bound["revision"]!=FIXTURE_REV or bound["environment"]!=PINS
             or proof["candidate_sha256"]!=FINAL):
         raise ValueError("unbound scoped collector receipt")

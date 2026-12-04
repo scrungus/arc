@@ -84,8 +84,11 @@ def observed_metrics(request, podname):
 
 def kubernetes(operation, payload, directory, request=None):
     request = request or api
-    name = identity(operation)
-    job = objects(operation, payload)
+    return _dispatch_job(objects(operation,payload),directory,request)
+
+
+def _dispatch_job(job, directory, request, observe_terminal=None):
+    name = job["metadata"]["name"]
     # Check the controller identity before sending any source.
     who = request("POST", "/apis/authentication.k8s.io/v1/selfsubjectreviews",
                   {"apiVersion":"authentication.k8s.io/v1","kind":"SelfSubjectReview"}, expected=201)
@@ -95,7 +98,7 @@ def kubernetes(operation, payload, directory, request=None):
     job_uid = response["metadata"]["uid"]
     try:
         save(directory/"Job.json", dict(name=name, uid=job_uid))
-        deadline = time.monotonic() + 55
+        deadline = time.monotonic() + job["spec"]["activeDeadlineSeconds"] + 10
         sample = None
         polls = 0
         while time.monotonic() < deadline:
@@ -122,6 +125,11 @@ def kubernetes(operation, payload, directory, request=None):
         podname = owned_pod(request,name,job_uid)
         sample = observed_metrics(request,podname) or sample
         save(directory/"metrics.json", dict(last_sample=sample))
+        if observe_terminal is not None:
+            pod = request("GET", "/api/v1/namespaces/arc/pods/"+podname)
+            if not any(r.get("uid")==job_uid and r.get("controller") is True for r in pod["metadata"].get("ownerReferences",[])):
+                raise RuntimeError("wrong terminal pod owner")
+            return observe_terminal(job_uid,pod["metadata"]["uid"])
         if terminal != ["Complete"]:
             raise Rejected("worker terminal failure")
         # Log is one JSON object, parsed by the scoped controller API helper.

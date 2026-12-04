@@ -296,6 +296,10 @@ def dispatch(key, base):
 
 
 def main():
+    import sys
+    if sys.argv[1:2]==["scoped-k3s-preflight"]:
+        from .scoped_preflight import main as scoped_main
+        return scoped_main(sys.argv[2:])
     parser = argparse.ArgumentParser()
     parser.add_argument("base", type=Path)
     parser.add_argument("state", type=Path)
@@ -325,6 +329,7 @@ def main():
     parser.add_argument("--recall-evidence", action="append", default=[])
     for role in ("mastermind", "worker"):
         parser.add_argument("--" + role + "-backend", choices=tuple(BACKENDS), default="codex")
+    parser.add_argument("--include-scoped-k3s-evidence",action="store_true",help="Include same-campaign synthetic k3s observations in environment review")
     args = parser.parse_args()
     if args.continuation_trials is not None and (not args.continuation or args.resume_dec3 or args.async_policy
             or args.set_token_limit_mode or args.worker_task or args.dry_scan):
@@ -667,7 +672,7 @@ def main():
                 if record:
                     packet=dict(packet,environment_bootstrap=record)
                 from arc_lab.k3s_bootstrap import planner_evidence
-                observed=planner_evidence(review_db)
+                observed=planner_evidence(review_db) if args.include_scoped_k3s_evidence else None
                 if observed:
                     packet=dict(packet,k3s_bootstrap=observed)
             return packet
