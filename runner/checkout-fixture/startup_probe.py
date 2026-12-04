@@ -6,7 +6,7 @@ import sys
 from render import render
 
 HERE = Path(__file__).resolve().parent
-BINARY_SHA256 = "f58a577b245dcdb7edbc350b31f11abf2018a793c254443ae9739b2fa2fb973c"
+BINARY_SHA256 = "8b076290181b6efe15ea026d25ce6355a4f299f7a2c36d856f1e7a7ec7fd9064"
 OLD = "localhost/arc-fixture-cli@sha256:a7212f2085672b15cb34b78724721d521b519f3b0e59aa15469f8755f42783af"
 # Only a fixed final message can be returned. No inference or tool invocation.
 PEER = """import json

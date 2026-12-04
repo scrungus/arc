@@ -87,7 +87,7 @@ def main(artifacts, control="normal"):
                 if rc or len(events)!=2 or events[1]["cli_checkpoint"]!="turn_completed" or events[1]["exit"]!=0 or [json.loads(line) for line in pod("logs",name+"-issuer").splitlines()]!=[{"loopback_headers":True},{"loopback_request":True}]:
                     raise ValueError("expected loopback handshake and response")
             elif control=="startup-probe-bad-mcp":
-                if rc==0 or len(events)!=2 or pod("logs",name+"-issuer"): raise ValueError("expected early MCP failure")
+                if rc==0 or len(events)!=3 or not 0<len(events[2].get("synthetic_stderr",""))<=768 or pod("logs",name+"-issuer"): raise ValueError("expected early MCP failure")
             elif rc!=3 or len(events)!=1 or pod("logs",name+"-issuer"):
                 raise ValueError("expected refusal before CLI launch")
             print(json.dumps(dict(control=control,events=events)))

@@ -228,6 +228,8 @@
               "--disable",
               "view_image",
               "-c",
+              "project_doc_max_bytes=0",
+              "-c",
               "web_search=\"disabled\"",
               "-c",
               "permissions.arc.extends=\":read-only\"",

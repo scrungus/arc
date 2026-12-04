@@ -1,4 +1,4 @@
-/* Fixed diagnostic parent. Never emit child bytes, regardless of exit status. */
+/* Fixed diagnostic parent. Only the credential-free synthetic fixture emits a bounded printable stderr excerpt. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -94,5 +94,17 @@ int main(int argc, char **argv) {
     const char *levels[]={"no_thread","thread_started","turn_started","turn_completed"};
     const char *progress=WIFEXITED(observed)&&WEXITSTATUS(observed)<4?levels[WEXITSTATUS(observed)]:"unavailable";
     printf("{\"cli_checkpoint\":\"%s\",\"startup_probe\":1,\"exit\":%d,\"stderr_category\":\"%s\"}\n",progress,rc,category);
+    /* The diagnostic is pinned separately from the live launcher. Keep actual
+       error wording while bounding the kube log and removing control bytes. */
+    if (rc && used) {
+        size_t limit=used<768?used:768;
+        fputs("{\"synthetic_stderr\":\"", stdout);
+        for(size_t i=0;i<limit;i++) {
+            unsigned char c=prefix[i];
+            if(c=='"' || c=='\\') putchar('\\');
+            putchar(c>=32 && c<127 ? c : ' ');
+        }
+        puts("\"}");
+    }
     return rc;
 }

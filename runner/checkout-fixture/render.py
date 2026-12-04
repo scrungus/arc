@@ -39,7 +39,8 @@ def render(operation):
     flags=["-a","never"]
     for feature in ("shell_tool","plugins","multi_agent","multi_agent_v2","view_image"):
         flags.extend(["--disable",feature])
-    for option in ('web_search="disabled"','permissions.arc.extends=":read-only"',
+    # This fixed synthetic snapshot has no project instruction files.
+    for option in ('project_doc_max_bytes=0','web_search="disabled"','permissions.arc.extends=":read-only"',
                    'permissions.arc.filesystem={"/profile"="deny","/work/snapshot"="write"}','default_permissions="arc"',
                    'mcp_servers.arc.command="/arc-check/cargo-feedback"','mcp_servers.arc.enabled_tools=["cargo_check"]',
                    'mcp_servers.arc.tools.cargo_check.approval_mode="approve"','mcp_servers.arc.tools.cargo_check.output_token_limit=128',
