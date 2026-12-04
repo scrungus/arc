@@ -7,7 +7,7 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
-from worker import REV, PATH
+from worker import BASE, REV, PATH
 
 HERE=Path(__file__).resolve().parent
 PYTHON="docker.io/library/python@sha256:1475c4f5b6bcb7d35e57661d6f5d7429ec4041275633c15f2b49350ac898276d"
@@ -26,9 +26,18 @@ def checkpoint(root,name,value):
     with target.open("x") as f:
         json.dump(value,f,sort_keys=True);f.flush();os.fsync(f.fileno())
 
-def main(directory,operation,discrete=False):
+def main(directory,operation,discrete=False,checkout=None,commit=None):
     from uuid import UUID
     if str(UUID(operation))!=operation: raise ValueError("canonical operation required")
+    from project_guidance import collect, for_model
+    if (checkout is None)!=(commit is None): raise ValueError("checkout and commit are a pair")
+    guidance=collect(checkout,commit,PATH) if checkout is not None else None
+    if guidance:
+        body=BASE.encode()
+        algorithm="sha1" if len(commit)==40 else "sha256"
+        expected=hashlib.new(algorithm,b"blob "+str(len(body)).encode()+b"\0"+body).hexdigest()
+        if guidance["target_blob"]!=expected:
+            raise ValueError("guidance belongs to a different fixture snapshot")
     root=directory/operation
     root.mkdir(mode=0o700)  # Existing intent, including ambiguous exit, never relaunches.
     checkpoint(root,"intent.json",dict(operation=operation,revision=REV,path=PATH,max_actions=3 if discrete else 2,deadline_seconds=45))
@@ -69,11 +78,15 @@ def main(directory,operation,discrete=False):
         thread=turn=None; seq=0; seen=set();usage=None
         while True:
             m=recv(server)
-            if "error" in m: raise ValueError("RPC error "+str(m["error"].get("code"))+" "+str(m["error"].get("message",""))[:200])
+            if "error" in m: raise ValueError("RPC error "+str(m["error"].get("code")))
             p=m.get("params",{}); method=m.get("method")
             if m.get("id")==2 and "result" in m:
                 thread=m["result"]["thread"]["id"]
-                send(server,dict(id=3,method="turn/start",params=dict(threadId=thread,input=[dict(type="text",text="Use the registered edit, check the candidate, then repair the reported error." if discrete else "Run the two registered fixture actions.",text_elements=[])])))
+                inputs=[]
+                if guidance:
+                    inputs.append(dict(type="text",text=for_model(guidance),text_elements=[]))
+                inputs.append(dict(type="text",text="Use the registered edit, check the candidate, then repair the reported error." if discrete else "Run the two registered fixture actions.",text_elements=[]))
+                send(server,dict(id=3,method="turn/start",params=dict(threadId=thread,input=inputs)))
             elif m.get("id")==3 and "result" in m: turn=m["result"]["turn"]["id"]
             elif method=="item/tool/call":
                 if p["threadId"]!=thread or p["turnId"]!=turn or p["callId"] in seen or p["arguments"]!={} or p["tool"] not in actions or seq>=len(actions):
@@ -124,5 +137,7 @@ if __name__=="__main__":
     parser.add_argument("evidence_directory",type=Path)
     parser.add_argument("operation")
     parser.add_argument("--discrete",action="store_true")
+    parser.add_argument("--guidance-checkout",type=Path)
+    parser.add_argument("--guidance-commit")
     ns=parser.parse_args()
-    main(ns.evidence_directory,ns.operation,ns.discrete)
+    main(ns.evidence_directory,ns.operation,ns.discrete,ns.guidance_checkout,ns.guidance_commit)
