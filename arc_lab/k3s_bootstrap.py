@@ -9,7 +9,7 @@ from .worker_environment import digest
 
 PRODUCER = "6545f97aef682b14e20ff0239a01f1f4a4867f3c"
 CAPABILITIES = (*bootstrap.STAGES[:5], "independent_exact_tree", "rustc_build_run")
-UNPROVEN = ("independent_good_bad_grade", "locked_build_test", *bootstrap.OPTIONAL)
+UNPROVEN = ("representative_checkout_input","representative_patch_output","independent_good_bad_grade", "locked_build_test", *bootstrap.OPTIONAL)
 FIXTURE_REV = "607bf742f4afcac3c157db0527980ec2595384cf"
 PINS = "07345a9a4bb05a09d1241c693328adf600510b98a49a9dcb279ac314bf771654"
 FINAL = "0fe8c3513afe50c6763707c873d47aef6fbc36ce556e44e78e84cb7bd55042d5"
@@ -67,7 +67,10 @@ def observe(db, *, operation, job_uid, required, producer, scoped_job, request, 
               job_policy=digest(scoped_job.job("00000000-0000-4000-8000-000000000001")),
               images={c["name"]:c["image"] for c in spec["initContainers"]+spec["containers"]})
     key=digest([origin,operation,job_uid])
-    receipt=dict(origin=origin,operation=operation,job_uid=job_uid,pod_uid=proof["pod_uid"],
+    # The verifier compares the complete candidate to its registered FINAL bytes.
+    artifact=dict(transport="collector_pod_log",direction="outbound",payload_type="fixed_synthetic_rust_file",
+                  verified_payload_bytes=len(producer.FINAL.encode()),max_encoded_frame_bytes=48000)
+    receipt=dict(artifact=artifact,origin=origin,operation=operation,job_uid=job_uid,pod_uid=proof["pod_uid"],
                  candidate=FINAL,collector_sha256=hashlib.sha256(raw).hexdigest(),pins=pins)
     # The collector also samples mutable metrics. Replay identity uses immutable terminal facts.
     identity=digest({k:v for k,v in receipt.items() if k!="collector_sha256"})
@@ -91,5 +94,5 @@ def planner_evidence(db):
         return None
     receipt=json.loads(row[0])
     return dict(backend="k3s",scope="fixed synthetic Rust fixture",producer=PRODUCER,
-                evidence_sha256=receipt["collector_sha256"],pins=receipt["pins"],
+                evidence_sha256=receipt["collector_sha256"],pins=receipt["pins"],artifact=receipt.get("artifact"),
                 passed=list(CAPABILITIES),untested=list(UNPROVEN))

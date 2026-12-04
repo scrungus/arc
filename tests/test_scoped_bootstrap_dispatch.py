@@ -92,6 +92,11 @@ class ScopedDispatch(unittest.TestCase):
         result=self.invoke()
         self.assertEqual(result["receipt"]["origin"],"simulated_api")
         self.assertEqual(result["activation"],"blocked")
+        artifact=result["receipt"]["artifact"]
+        from fixture import FINAL
+        self.assertEqual(artifact,dict(transport="collector_pod_log",direction="outbound",
+            payload_type="fixed_synthetic_rust_file",verified_payload_bytes=len(FINAL.encode()),max_encoded_frame_bytes=48000))
+        self.assertIn("representative_patch_output",result["untested"])
         with self.assertRaisesRegex(ValueError,"existing admission"): self.invoke()
         self.assertEqual((self.created,self.deleted),(1,1))
 
