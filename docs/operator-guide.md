@@ -271,3 +271,20 @@ Each admitted model call can include multiple provider requests. Token
 accounting settles on the attributable CLI receipt. A campaign ceiling or
 role allowance can deny another admission, but a call already in flight can
 overshoot its remaining allowance, including in soft mode.
+
+#### Historical scorer repair with an in-turn Cargo check
+
+For a serial scorer-v2 continuation, the operator may add `--repair-cargo-check`
+to the commission arguments alongside `--worker-backend codex-snapshot`, the
+pinned scorer catalog and its checksum. This requires the scorer overlay, its
+original pinned evaluator files, the matching vendored dependencies and the
+reviewed Podman snapshot runner with the Cargo feedback helper. The switch only
+affects a verified retained repair if the planner chooses it. The worker can
+call the no-argument offline locked Cargo check twice. The original independent
+scorer gate still decides the resulting artifact.
+
+The worker sees the original catalog Git revision with its single registered
+source file replaced by the receipt-bound rejected seed. The controller checks
+both file hashes and the predecessor journal before dispatch. This route cannot
+be combined with `--accepted-source`. Its result stays a candidate. It creates
+no accepted Git ref and grants no campaign allowance.

@@ -51,8 +51,10 @@ def evaluate(answer):
     }
 
 
-def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key", prediction=None, spec=None, catalog_pin=None, launch_check=None, repair_seed=None, original_spec=None, accepted_directory=None):
+def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key", prediction=None, spec=None, catalog_pin=None, launch_check=None, repair_seed=None, original_spec=None, accepted_directory=None, repair_checkout=False):
     from . import shortlist_patch, product_worker, task_catalog
+    if repair_checkout and (not spec or "repair" not in spec or accepted_directory is not None or not launch_check):
+        raise ValueError("requires isolated retained repair")
     if spec is None and task not in ("rank-key", "shortlist-patch", "jev-cli-arity"):
         raise ValueError("unregistered worker task")
     if task == "shortlist-patch":
@@ -86,6 +88,11 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
         provenance = dict(catalog_sha256=catalog_pin, task_sha256=product_worker.sha(json.dumps(spec, sort_keys=True).encode())) if spec else {}
         if spec and "repair" in spec:
             provenance["repair"] = spec["repair"]
+        if repair_checkout:
+            from .repair_checkout import prepare
+            seed, dependencies = prepare(original_spec, spec["repair"], packet)
+            provenance["worker_checkout"] = dict(revision=packet["revision"],
+                environment=packet["environment_revision"], tree_sha256=product_worker.sha(seed))
         record(dict(operation=operation, task=task, **provenance, **profile))
         if launch_check:
             launch_check(db, operation)
@@ -131,7 +138,7 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
         if launch_check:
             from arc_lab.launcher import phase
             account.launch_phase = lambda name, code: phase(db, operation, name, code)
-        if accepted is not None:
+        if accepted is not None or repair_checkout:
             account.launch_phase.tree_seed = seed
             account.launch_phase.vendor_seed = dependencies
             account.launch_phase.cargo_feedback = "worker_check" in packet

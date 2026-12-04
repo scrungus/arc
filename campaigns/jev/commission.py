@@ -307,6 +307,7 @@ def main():
     parser.add_argument("--emergency-max-calls", type=int, help="optional per-tranche planner safety stop")
     parser.add_argument("--role-config", type=Path, help="JSON with independent mastermind and worker model/effort pairs")
     parser.add_argument("--offer-environment-review", action="store_true", help="offer the registered environment proposal to the serial planner")
+    parser.add_argument("--repair-cargo-check", action="store_true", help="stage the verified historical scorer repair checkout and offline in-turn compiler")
     parser.add_argument("--accepted-source", type=Path, help="campaign-local accepted Git store for the serial CLI arity worker")
     parser.add_argument("--worker-task", choices=["rank-key", "shortlist-patch", "jev-cli-arity"], help="separately admit one offline-evaluated coding artifact")
     parser.add_argument("--enable-worker-task", choices=["rank-key", "shortlist-patch", "jev-cli-arity"],
@@ -324,6 +325,9 @@ def main():
     for role in ("mastermind", "worker"):
         parser.add_argument("--" + role + "-backend", choices=tuple(BACKENDS), default="codex")
     args = parser.parse_args()
+    if args.repair_cargo_check and (not args.continuation or args.accepted_source or args.async_policy
+            or args.worker_backend != "codex-snapshot" or not args.worker_catalog):
+        parser.error("--repair-cargo-check requires a serial snapshot catalog continuation without accepted-source")
     if args.continuation_trials is not None and (not args.continuation or args.resume_dec3 or args.async_policy
             or args.set_token_limit_mode or args.worker_task or args.dry_scan):
         parser.error("--continuation-trials requires a serial campaign continuation")
@@ -663,7 +667,7 @@ def main():
             worker_state = args.state / ("delegated-" + name)
             worker_state.mkdir(mode=0o700)
             result = rank_key(worker_state, campaign_db, limit, roles["worker"], plan,task_id=task_id, task=name, prediction=prediction, spec=catalog.get(name), accepted_directory=args.accepted_source, catalog_pin=args.worker_catalog_sha256, launch_check=readiness("worker"),
-                              **({"repair_seed":repair_seed,"original_spec":catalog[catalog[name]["repair"]["original_task"]]}
+                              **({"repair_checkout":args.repair_cargo_check,"repair_seed":repair_seed,"original_spec":catalog[catalog[name]["repair"]["original_task"]]}
                                  if name in catalog and "repair" in catalog[name] else {}))
             if result["state"] == "budget exhausted":
                 raise DispatchBlocked("token limit reached")
