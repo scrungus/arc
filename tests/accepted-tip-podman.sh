@@ -81,7 +81,7 @@ podman create --name "$name-issuer" --network none --read-only --user 65532:6553
 podman cp "$stage/site" "$name-issuer:/site"
 podman start "$name-issuer" </dev/null >/dev/null
 
-export ARC_FIXTURE_ISSUER="$name-issuer" ARC_FIXTURE_IMAGE="localhost/$name-cli" ARC_FIXTURE_STAGE="$stage"
+export ARC_FIXTURE_ISSUER="$name-issuer" ARC_FIXTURE_IMAGE="$ARC_BOOTSTRAP_IMAGE" ARC_FIXTURE_STAGE="$stage"
 python3 - <<'GEN'
 from pathlib import Path
 import os
@@ -143,13 +143,18 @@ fn locked_binary_runs() {
 ''')
 def git(*args):
  return subprocess.check_output(["git","-C",repo,*args]).decode().strip()
+if os.environ.get("ARC_BOOTSTRAP_PROGRESS"):
+ os.environ.update(GIT_AUTHOR_DATE="2000-01-01T00:00:00Z",GIT_COMMITTER_DATE="2000-01-01T00:00:00Z")
 git("init","-q");git("add",".");git("-c","user.name=Fixture","-c","user.email=fixture@localhost","commit","-qm","seed")
 os.environ["ARC_JEV_PRODUCT_REPO"]=str(repo)
 from campaigns.jev import commission
 from arc_lab.accepted_tip import AcceptedTip
 import contextlib, io, sys
 parent = git("rev-parse","HEAD")
-if os.environ.get("ARC_BOOTSTRAP_PROGRESS"): os.environ["ARC_BOOTSTRAP_BASE"]=parent
+if os.environ.get("ARC_BOOTSTRAP_PROGRESS"):
+ from campaigns.jev.environment_review import FIXTURE_BASE
+ assert parent==FIXTURE_BASE
+ os.environ["ARC_BOOTSTRAP_BASE"]=parent
 config=st/"roles.json"
 config.write_text(json.dumps({"worker":{"model":"gpt-6-luna","effort":"low"}}))
 with patch.object(launcher,"WRAPPER",st/"wrapper"),patch.object(commission,"brief",return_value="synthetic arity fixture"),patch.object(product_worker,"REV",parent),patch.object(product_worker,"vendor_files",return_value={}):

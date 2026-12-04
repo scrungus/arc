@@ -13,6 +13,7 @@ from . import accepted_arity
 
 ROOT = Path(__file__).resolve().parents[2]
 ACTION = "propose-cargo-feedback"
+FIXTURE_BASE = "10488db2b19718a0dfec9dce76d3af72c3a6d029"
 
 
 def active(db):
@@ -56,7 +57,7 @@ def contract(revision, release, required=()):
     return dict(version=1,scope="disposable synthetic arity checkout",backend="podman",
                 revision=revision,release=release,probe=pin("tests/accepted-tip-podman.sh"),
                 image_recipe=pin("runner/Containerfile.cli"),runtime_policy=pin("runner/preflight"),
-                checkout_policy=pin("runner/snapshot-handoff"),toolchain=accepted_arity.product.IMAGE,
+                checkout=FIXTURE_BASE,checkout_policy=pin("runner/snapshot-handoff"),toolchain=accepted_arity.product.IMAGE,
                 evaluator=accepted_arity.evaluator_pin(False),required=list(bootstrap.STAGES)+sorted(set(required)))
 
 
@@ -104,7 +105,7 @@ def smoke(revision, release, progress=None):
                     raise ValueError("unexpected bootstrap stage record")
                 progress.extend(observed)
     proof=verify_smoke(run.stdout,revision,release,nonce)
-    if progress is not None and (not re.fullmatch("[0-9a-f]{40}",proof.get("base_commit") or "")
+    if progress is not None and (proof.get("base_commit")!=FIXTURE_BASE
             or not re.fullmatch("(?:sha256:)?[0-9a-f]{64}",proof.get("worker_image") or "")):
         raise ValueError("missing observed checkout or runtime identity")
     return proof

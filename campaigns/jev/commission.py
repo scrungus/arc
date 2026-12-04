@@ -647,22 +647,27 @@ def main():
             environment_offer = environment_review.offer(review_db)
             if environment_offer:
                 menu[environment_review.ACTION] = environment_offer["objective"]
-                commission["environment_review"] = dict(environment_offer,bootstrap=environment_review.bootstrap.latest(
-                    review_db,environment_offer["proposed"]))
+                commission["environment_review"] = dict(environment_offer)
                 if args.bootstrap_release:
                     spec=environment_review.contract(environment_offer["proposed"],args.bootstrap_release,args.bootstrap_require)
-                    previous=commission["environment_review"]["bootstrap"]
+                    previous=environment_review.bootstrap.latest(review_db,environment_offer["proposed"])
                     if previous and not set(previous["contract"]["required"]).issubset(spec["required"]):
                         raise ValueError("cannot weaken registered bootstrap requirements")
                     commission["environment_review"]["contract"]=spec
                     if not review_db.execute("SELECT 1 FROM environment_bootstrap WHERE attempt=?",
                                              (environment_review.bootstrap.attempt_id(spec),)).fetchone():
                         menu["preflight-cargo-feedback"]="Run the registered disposable offline worker bootstrap checks; return evidence for review."
+        def prepare_review_packet(packet):
+            if args.compact_handoff:
+                packet=compact(packet,args.recall_evidence)
+            if environment_offer and "task_id" not in packet:
+                record=environment_review.bootstrap.latest(review_db,environment_offer["proposed"])
+                if record:
+                    packet=dict(packet,environment_bootstrap=record)
+            return packet
         def dispatch_selected(key, task_id=None, prediction=None):
             if environment_offer and key=="preflight-cargo-feedback" and key in menu:
                 result=environment_review.preflight(review_db,spec)
-                menu.pop(key,None)
-                commission["environment_review"]["bootstrap"]=result
                 return result,result
             if environment_offer and key == environment_review.ACTION:
                 result = environment_review.propose(review_db,environment_offer,prediction)
@@ -760,7 +765,7 @@ def main():
                         lookup=recall_delta if args.compact_handoff else None,
                         attach_lookup=attach_recall if args.compact_handoff else None,
                         checkpoint_packet=checkpoint if args.compact_handoff else None,
-                        prepare_packet=(lambda packet: compact(packet,args.recall_evidence)) if args.compact_handoff else None,
+                        prepare_packet=prepare_review_packet if args.compact_handoff or environment_offer else None,
                         launch_check=readiness("mastermind"),
                         observe_planner=(lambda packet, account: plan(packet, account, roles["mastermind"])) if args.role_config or custom_backend else plan,
                         max_trials=trial_limit, note_choices=("specify_build",),
