@@ -18,9 +18,11 @@ def pod(*args,**kwargs):
     return subprocess.check_output(["podman",*args],text=True,timeout=kwargs.pop("timeout",160),**kwargs).strip()
 
 def main(artifacts, control="normal"):
-    if control not in ("normal","no-worker-tmp","no-checker"): raise ValueError("unknown control")
+    if control not in ("normal","no-worker-tmp","no-checker","startup-probe","startup-probe-no-tmp"): raise ValueError("unknown control")
     operation=str(uuid4()); name="arc-rehearse-"+operation
-    job=render(operation); spec=job["spec"]["template"]["spec"]
+    from startup_probe import job as probe_job
+    probe=control.startswith("startup-probe")
+    job=(probe_job if probe else render)(operation); spec=job["spec"]["template"]["spec"]
     roles={c["name"]:c for c in spec["initContainers"]+spec["containers"]}
     volumes=[]; containers=[]
     def run(role,detach=False):
@@ -40,7 +42,7 @@ def main(artifacts, control="normal"):
               "--name",name+"-"+role]
         if role=="worker": args.append("--read-only-tmpfs=false")
         for m in c.get("volumeMounts",[]):
-            if control=="no-worker-tmp" and role=="worker" and m["name"]=="worker-tmp": continue
+            if control in ("no-worker-tmp","startup-probe-no-tmp") and role=="worker" and m["name"]=="worker-tmp": continue
             args.extend(["-v",name+"-"+m["name"]+":"+m["mountPath"]+(":ro" if m.get("readOnly") else ":U")])
         for e in c.get("env",[]): args+=["-e",e.get("name")+"="+e.get("value","fixture-pod-"+operation)]
         if "workingDir" in c: args+=["-w",c["workingDir"]]
@@ -62,11 +64,25 @@ def main(artifacts, control="normal"):
         run("seed");run("issuer",True)
         if control!="no-checker": run("checker",True)
         for role in (("issuer",) if control=="no-checker" else ("issuer","checker")):
-            probe=roles[role]["startupProbe"]["exec"]["command"]
+            readiness=roles[role]["startupProbe"]["exec"]["command"]
             for _ in range(20):
-                if subprocess.run(["podman","exec",name+"-"+role,*probe],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5).returncode==0: break
+                if subprocess.run(["podman","exec",name+"-"+role,*readiness],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5).returncode==0: break
                 time.sleep(.2)
             else: raise RuntimeError("startup failed: "+role+" "+pod("logs",name+"-"+role)[-256:])
+        if probe:
+            try:
+                report=json.loads(run("worker"))
+            except subprocess.CalledProcessError as failure:
+                report=json.loads(failure.output)
+            if set(report)!={"startup_probe","exit","stderr_category"} or report["startup_probe"]!=1:
+                raise ValueError("unverified probe terminal")
+            if control=="startup-probe":
+                if report["exit"]!=0 or json.loads(pod("logs",name+"-issuer"))!={"loopback_request":True}:
+                    raise ValueError("expected one loopback response")
+            elif report["exit"]!=1 or report["stderr_category"]=="empty" or pod("logs",name+"-issuer"):
+                raise ValueError("expected failure before first request")
+            print(json.dumps(dict(control=control,report=report)))
+            return
         if control=="no-checker":
             # A Job with the reviewed startup probe cannot admit the worker here.
             if subprocess.run(["podman","exec",name+"-keeper","test","-S","/hold/"+name+"-ipc/check.sock"]).returncode!=1:

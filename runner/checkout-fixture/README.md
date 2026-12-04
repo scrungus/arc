@@ -27,3 +27,15 @@ This read-only command checks the dispatcher identity and the Job/Pod spec, vali
 The worker needs its own 16 MiB emptyDir at /tmp for CLI startup. The checker uses a separate temporary volume. Rootless rehearsals disable Podman's automatically writable temporary filesystems on the worker to match the rendered read-only root. The optional offline controls for rehearse.py are no-worker-tmp and no-checker. Only normal mode produces a candidate.
 
 The supervisor reports an allowlisted exit stage and stderr category, a temporary-file creation check, checker socket presence and loopback issuer reachability. It discards all stderr text after classification, including unrecognized messages. The dispatcher retains the diagnostic with the stopped worker's identity and resource counters before attempting candidate collection. A failed worker carries unknown provider usage. A missing sidecar at startup can prevent worker launch altogether. Kubernetes cannot produce a supervisor diagnostic when the supervisor itself never starts.
+
+### Cached-image startup probe
+
+Render a one-shot synthetic diagnostic without contacting a cluster:
+
+```sh
+python3 runner/checkout-fixture/startup_probe.py "$(cat /proc/sys/kernel/random/uuid)" > startup-job.json
+```
+
+The renderer retains the original cached CLI, checker and control images, worker CLI arguments, init order, private /tmp, UID, mounts, sandbox and resource caps. The pinned checker compiles a fixed static stderr classifier offline and verifies its binary digest before opening its readiness socket. The worker executes the classifier from its existing read-only IPC mount. Its child is /bin/codex; child stdout is discarded and only a fixed stderr category and exit code reach the worker log. The loopback peer returns one scripted final message and records only whether that request occurred. There is no edit, grade or usage receipt. With no diagnostic JSON, check the named role's startup or termination state. An unclassified result does not identify the cause.
+
+For offline controls, pass startup-probe or startup-probe-no-tmp to rehearse.py with the original cached OCI artifact directory.
