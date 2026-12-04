@@ -18,12 +18,15 @@ def pod(*args,**kwargs):
     return subprocess.check_output(["podman",*args],text=True,timeout=kwargs.pop("timeout",160),**kwargs).strip()
 
 def main(artifacts, control="normal"):
-    if control not in ("normal","no-worker-tmp","no-checker","startup-probe","startup-probe-no-tmp"): raise ValueError("unknown control")
+    if control not in ("normal","no-worker-tmp","no-checker","startup-probe","startup-probe-no-tmp","startup-probe-ro-profile","startup-probe-bad-mcp"): raise ValueError("unknown control")
     operation=str(uuid4()); name="arc-rehearse-"+operation
     from startup_probe import job as probe_job
     probe=control.startswith("startup-probe")
     job=(probe_job if probe else render)(operation); spec=job["spec"]["template"]["spec"]
     roles={c["name"]:c for c in spec["initContainers"]+spec["containers"]}
+    if control=="startup-probe-bad-mcp":
+        args=roles["worker"]["args"]
+        args[args.index('mcp_servers.arc.command="/arc-check/cargo-feedback"')]='mcp_servers.arc.command="/arc-check/absent"'
     volumes=[]; containers=[]
     def run(role,detach=False):
         c=roles[role]
@@ -43,7 +46,7 @@ def main(artifacts, control="normal"):
         if role=="worker": args.append("--read-only-tmpfs=false")
         for m in c.get("volumeMounts",[]):
             if control in ("no-worker-tmp","startup-probe-no-tmp") and role=="worker" and m["name"]=="worker-tmp": continue
-            args.extend(["-v",name+"-"+m["name"]+":"+m["mountPath"]+(":ro" if m.get("readOnly") else ":U")])
+            args.extend(["-v",name+"-"+m["name"]+":"+m["mountPath"]+(":ro" if m.get("readOnly") or (control=="startup-probe-ro-profile" and role=="worker" and m["name"]=="profile") else ":U")])
         for e in c.get("env",[]): args+=["-e",e.get("name")+"="+e.get("value","fixture-pod-"+operation)]
         if "workingDir" in c: args+=["-w",c["workingDir"]]
         if detach: args+=["-d"]
@@ -71,17 +74,23 @@ def main(artifacts, control="normal"):
             else: raise RuntimeError("startup failed: "+role+" "+pod("logs",name+"-"+role)[-256:])
         if probe:
             try:
-                report=json.loads(run("worker"))
+                output=run("worker")
+                rc=0
             except subprocess.CalledProcessError as failure:
-                report=json.loads(failure.output)
-            if set(report)!={"startup_probe","exit","stderr_category"} or report["startup_probe"]!=1:
-                raise ValueError("unverified probe terminal")
+                output=failure.output
+                rc=failure.returncode
+            events=[json.loads(line) for line in output.splitlines()]
+            expected={"startup-probe":"preflight_passed","startup-probe-no-tmp":"tmp_create",
+                      "startup-probe-ro-profile":"profile_create","startup-probe-bad-mcp":"preflight_passed"}[control]
+            if events[0].get("checkpoint")!=expected: raise ValueError("unexpected startup checkpoint")
             if control=="startup-probe":
-                if report["exit"]!=0 or json.loads(pod("logs",name+"-issuer"))!={"loopback_request":True}:
-                    raise ValueError("expected one loopback response")
-            elif report["exit"]!=1 or report["stderr_category"]=="empty" or pod("logs",name+"-issuer"):
-                raise ValueError("expected failure before first request")
-            print(json.dumps(dict(control=control,report=report)))
+                if rc or len(events)!=2 or events[1]["cli_checkpoint"]!="turn_completed" or events[1]["exit"]!=0 or [json.loads(line) for line in pod("logs",name+"-issuer").splitlines()]!=[{"loopback_headers":True},{"loopback_request":True}]:
+                    raise ValueError("expected loopback handshake and response")
+            elif control=="startup-probe-bad-mcp":
+                if rc==0 or len(events)!=2 or pod("logs",name+"-issuer"): raise ValueError("expected early MCP failure")
+            elif rc!=3 or len(events)!=1 or pod("logs",name+"-issuer"):
+                raise ValueError("expected refusal before CLI launch")
+            print(json.dumps(dict(control=control,events=events)))
             return
         if control=="no-checker":
             # A Job with the reviewed startup probe cannot admit the worker here.

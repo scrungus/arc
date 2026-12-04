@@ -6,7 +6,7 @@ import sys
 from render import render
 
 HERE = Path(__file__).resolve().parent
-BINARY_SHA256 = "00ee85a4d51b08d418d29779bafcbdc573e85bad34e59cdee6bc8c0e2ac517f5"
+BINARY_SHA256 = "f58a577b245dcdb7edbc350b31f11abf2018a793c254443ae9739b2fa2fb973c"
 OLD = "localhost/arc-fixture-cli@sha256:a7212f2085672b15cb34b78724721d521b519f3b0e59aa15469f8755f42783af"
 # Only a fixed final message can be returned. No inference or tool invocation.
 PEER = """import json
@@ -17,6 +17,7 @@ class Handler(BaseHTTPRequestHandler):
         n=int(self.headers.get('Content-Length',0))
         if self.path!='/v1/responses' or not 0<n<=1000000 or self.server.used:
             self.send_error(400);return
+        print('{"loopback_headers":true}',flush=True)
         self.server.used=True
         self.rfile.read(n)
         item=dict(type='message',id='m',role='assistant',content=[dict(type='output_text',text='done')])
