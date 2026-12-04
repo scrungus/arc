@@ -68,10 +68,7 @@ def preflight(db, spec):
         proof=smoke(spec["revision"],spec["release"],passed)
     except (OSError,ValueError,subprocess.SubprocessError) as error:
         # Only expose a fixed classification; raw stderr and exception strings may contain paths.
-        diagnostic=(getattr(error,"stderr",None) or "")[-4096:]
-        if isinstance(diagnostic,bytes): diagnostic=diagnostic.decode(errors="replace")
-        reason="namespace_denied" if ("bwrap" in diagnostic and
-            any(term in diagnostic.lower() for term in ("operation not permitted","permission denied","no permissions"))) else None
+        reason=bootstrap.stderr_category(getattr(error,"stderr",None))
         return bootstrap.finish(db,record,passed,reason)
     return bootstrap.finish(db,record,passed,proof=proof)
 

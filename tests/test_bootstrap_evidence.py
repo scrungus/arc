@@ -80,3 +80,12 @@ class ReviewCLI(unittest.TestCase):
             self.assertEqual(result["untested"],list(bootstrap.OPTIONAL))
             self.assertEqual(self.runcli("approve")["active"],self.revision)
             self.assertEqual(probe.call_count,1)
+
+
+class Diagnostics(unittest.TestCase):
+    def test_only_allowlisted_transitions(self):
+        for text,reason in (("ImagePullBackOff: private","image_unavailable"),
+                            ("AGENTS.md: bwrap: operation not permitted","instructions_namespace_denied"),
+                            ("apply_patch bwrap: permission denied","edit_namespace_denied"),
+                            ("private unrelated failure",None)):
+            self.assertEqual(bootstrap.stderr_category(text),reason)

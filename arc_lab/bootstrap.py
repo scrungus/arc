@@ -15,9 +15,27 @@ HINTS = {
     "artifact_roundtrip": "Verify the submitted tree digest survives collection.",
     "independent_good_bad_grade": "Run the pinned grader on the control and repaired tree.",
     "locked_build_test": "Run a locked offline build and the named test.",
+    "image_unavailable": "Verify the approved local digest and image acquisition route.",
+    "instructions_namespace_denied": "Review the supported method for reading the pinned project instructions under this sandbox.",
+    "edit_namespace_denied": "Verify the registered editor works in this sandbox with a real scoped change.",
     "namespace_denied": "Review a supported sandbox/profile revision with the provisioner.",
     "unverified": "Register a dedicated probe and obtain any required operator permission."
 }
+
+def stderr_category(stderr):
+    # Disclose only literals from this table. A tool error can block a probe but never pass one.
+    tail=(stderr or "")[-4096:]
+    if isinstance(tail,bytes):
+        tail=tail.decode(errors="replace")
+    tail=tail.lower()
+    if "bwrap" in tail and any(term in tail for term in ("operation not permitted","permission denied","no permissions")):
+        if "agents.md" in tail: return "instructions_namespace_denied"
+        if "apply_patch" in tail: return "edit_namespace_denied"
+        return "namespace_denied"
+    if any(term in tail for term in ("image not known","manifest unknown","imagepullbackoff")):
+        return "image_unavailable"
+    return None
+
 
 def table(db):
     db.execute("""CREATE TABLE IF NOT EXISTS environment_bootstrap
