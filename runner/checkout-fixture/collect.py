@@ -71,6 +71,20 @@ def collect(operation,job_uid,directory,request=kube.api):
     sample=kube.observed_metrics(request,podname)
     first=dict(operation=operation,job_uid=job_uid,pod_uid=uid,container="worker",exit=code,
                supervisor=measurements,kubernetes_metrics=sample)
+    first["diagnostic"]=fixture_accounting.exit_diagnostic(supervisor,operation,uid,code)
+    first["init_status"]={}
+    for status in pod["status"].get("initContainerStatuses",[]):
+        role=status.get("name")
+        if role in ("seed","issuer","checker","worker"):
+            state=status.get("state",{})
+            first["init_status"][role]=next((s for s in ("terminated","waiting","running") if s in state),"unknown")
+    first["provider_usage_status"]="unknown"
+    if measurements is not None and code==0:
+        try:
+            first["fixture_receipt"]=fixture_accounting.verify(supervisor,operation,uid)["fixture_receipt"]
+            first["provider_usage_status"]="observed_cli_terminal"
+        except ValueError:
+            pass
     if resource_path.exists():
         prior=json.loads(resource_path.read_bytes())
         if any(prior[k]!=first[k] for k in ("operation","job_uid","pod_uid","container","exit")):
@@ -79,6 +93,7 @@ def collect(operation,job_uid,directory,request=kube.api):
     else:
         fixture_accounting.persist(meterdir,first)
     if measurements is None: raise ValueError("terminal supervisor measurement unavailable")
+    if code!=0: raise ValueError("worker failed; see retained resource evidence")
     artifact=handoff.terminal_candidate(job,pod,job_uid,binding,SEED["src/main.rs"].encode(),json.dumps(log("collector")).encode())
     if artifact["source"]!=FINAL: raise ValueError("independent synthetic grade failed")
     report=fixture_accounting.verify(supervisor,operation,uid)

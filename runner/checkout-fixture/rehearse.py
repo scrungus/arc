@@ -17,7 +17,8 @@ from arc_lab import checkout_handoff as handoff, fixture_accounting
 def pod(*args,**kwargs):
     return subprocess.check_output(["podman",*args],text=True,timeout=kwargs.pop("timeout",160),**kwargs).strip()
 
-def main(artifacts):
+def main(artifacts, control="normal"):
+    if control not in ("normal","no-worker-tmp","no-checker"): raise ValueError("unknown control")
     operation=str(uuid4()); name="arc-rehearse-"+operation
     job=render(operation); spec=job["spec"]["template"]["spec"]
     roles={c["name"]:c for c in spec["initContainers"]+spec["containers"]}
@@ -37,7 +38,9 @@ def main(artifacts):
               "--pids-limit","128","--timeout","150","--memory",c["resources"]["limits"]["memory"].replace("Mi","m"),
               "--cpus",str(int(c["resources"]["limits"]["cpu"][:-1])/1000) if c["resources"]["limits"]["cpu"].endswith("m") else "1",
               "--name",name+"-"+role]
+        if role=="worker": args.append("--read-only-tmpfs=false")
         for m in c.get("volumeMounts",[]):
+            if control=="no-worker-tmp" and role=="worker" and m["name"]=="worker-tmp": continue
             args.extend(["-v",name+"-"+m["name"]+":"+m["mountPath"]+(":ro" if m.get("readOnly") else ":U")])
         for e in c.get("env",[]): args+=["-e",e.get("name")+"="+e.get("value","fixture-pod-"+operation)]
         if "workingDir" in c: args+=["-w",c["workingDir"]]
@@ -56,14 +59,31 @@ def main(artifacts):
         pod("run","--pull=never","-d","--name",containers[-1],"--network=none","--read-only","--user","65532:65532",
             "--cap-drop=all","--security-opt=no-new-privileges","--timeout","180",*mounts,
             "--entrypoint","sleep",(artifacts/"control.id").read_text().strip(),"175")
-        run("seed");run("issuer",True);run("checker",True)
-        for role in ("issuer","checker"):
+        run("seed");run("issuer",True)
+        if control!="no-checker": run("checker",True)
+        for role in (("issuer",) if control=="no-checker" else ("issuer","checker")):
             probe=roles[role]["startupProbe"]["exec"]["command"]
             for _ in range(20):
                 if subprocess.run(["podman","exec",name+"-"+role,*probe],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5).returncode==0: break
                 time.sleep(.2)
             else: raise RuntimeError("startup failed: "+role+" "+pod("logs",name+"-"+role)[-256:])
-        report=json.loads(run("worker"))
+        if control=="no-checker":
+            # A Job with the reviewed startup probe cannot admit the worker here.
+            if subprocess.run(["podman","exec",name+"-keeper","test","-S","/hold/"+name+"-ipc/check.sock"]).returncode!=1:
+                raise ValueError("absent-checker control inconclusive")
+            print(json.dumps({"stage":"checker_not_ready","worker_started":False,"receipt":"unavailable"}))
+            return
+        try:
+            report=json.loads(run("worker"))
+        except subprocess.CalledProcessError as failure:
+            if control!="no-worker-tmp": raise RuntimeError("worker failed; inspect classified supervisor evidence") from None
+            raw=json.loads(failure.output)
+            diagnostic=fixture_accounting.exit_diagnostic(raw,operation,"fixture-pod-"+operation,1)
+            if not diagnostic or diagnostic["tmp"]!="tmp_unwritable" or raw.get("events"):
+                raise ValueError("immediate-exit control inconclusive")
+            print(json.dumps({"exit":1,"diagnostic":diagnostic,"receipt":"unknown"}))
+            return
+        if control!="normal": raise ValueError("negative control unexpectedly passed")
         if report["operation"]!=operation or report["pod_uid"]!="fixture-pod-"+operation or report["exit"]!=0: raise ValueError("worker exit unverified")
         evidence=fixture_accounting.verify(report,operation,"fixture-pod-"+operation)
         receipt=evidence["fixture_receipt"]
@@ -104,4 +124,4 @@ def main(artifacts):
         for n in reversed(containers):
             pod("rm","--ignore","-f","-t","0",n)
         for n in reversed(volumes): pod("volume","rm",n)
-if __name__=="__main__": main(Path(sys.argv[1]).resolve())
+if __name__=="__main__": main(Path(sys.argv[1]).resolve(),*sys.argv[2:])

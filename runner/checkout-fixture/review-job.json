@@ -209,7 +209,7 @@
           },
           {
             "name": "worker",
-            "image": "localhost/arc-fixture-cli@sha256:a7212f2085672b15cb34b78724721d521b519f3b0e59aa15469f8755f42783af",
+            "image": "localhost/arc-fixture-cli@sha256:57accf02713a4acc9959c30b3ff95f60aa54f8197a18c98e402164c08ea8b451",
             "imagePullPolicy": "Never",
             "command": [
               "/bin/arc-supervise"
@@ -298,6 +298,10 @@
                 "name": "ipc",
                 "mountPath": "/arc-check",
                 "readOnly": true
+              },
+              {
+                "name": "worker-tmp",
+                "mountPath": "/tmp"
               }
             ],
             "env": [
@@ -330,7 +334,7 @@
             ],
             "args": [
               "collect",
-              "{\"base_sha256\": \"13495588546e135093cc19bdfe326dc5342e7c4f32453e1b110789e51795285f\", \"environment\": \"07345a9a4bb05a09d1241c693328adf600510b98a49a9dcb279ac314bf771654\", \"operation\": \"00000000-0000-4000-8000-000000000001\", \"path\": \"src/main.rs\", \"revision\": \"607bf742f4afcac3c157db0527980ec2595384cf\"}"
+              "{\"base_sha256\": \"13495588546e135093cc19bdfe326dc5342e7c4f32453e1b110789e51795285f\", \"environment\": \"9e53bbab78a36d47a7dca1ba8d4073cee7f3dc89298275fb9576dd2a071e97e7\", \"operation\": \"00000000-0000-4000-8000-000000000001\", \"path\": \"src/main.rs\", \"revision\": \"607bf742f4afcac3c157db0527980ec2595384cf\"}"
             ],
             "resources": {
               "requests": {
@@ -388,6 +392,12 @@
             "name": "tmp",
             "emptyDir": {
               "sizeLimit": "128Mi"
+            }
+          },
+          {
+            "name": "worker-tmp",
+            "emptyDir": {
+              "sizeLimit": "16Mi"
             }
           }
         ]

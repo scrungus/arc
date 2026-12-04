@@ -40,3 +40,20 @@ def persist(directory, evidence):
     else:
         checkpoint(path,evidence)
     return path
+
+
+def exit_diagnostic(report, operation, pod_uid, exit_code):
+    if not isinstance(report, dict) or type(exit_code) is not int or any((
+        report.get("version") != 1, report.get("fixture") is not True,
+        report.get("operation") != operation, report.get("pod_uid") != pod_uid,
+        report.get("container") != "worker", report.get("exit") != exit_code)):
+        return None
+    value = report.get("diagnostic")
+    if not isinstance(value, dict) or set(value) != {"stage","stderr","tmp","checker_socket","issuer_listening"}:
+        return None
+    if (value["stage"] not in ("cli_exit","launch_missing","launch_permission","launch_other")
+            or value["stderr"] not in ("empty","read_only_fs","permission_denied","missing_path","connection_refused","mcp_startup","initialization","unclassified")
+            or value["tmp"] not in ("ready","tmp_unwritable")
+            or any(type(value[k]) is not bool for k in ("checker_socket","issuer_listening"))):
+        return None
+    return value

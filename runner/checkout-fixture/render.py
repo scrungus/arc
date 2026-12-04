@@ -17,7 +17,7 @@ def render(operation):
     cli=pins["cli"]; control=pins["control"]
     binding=dict(operation=operation,revision=pins["fixture_git"],environment=sha((HERE/"images.json").read_bytes()),
                  path="src/main.rs",base_sha256=sha(SEED["src/main.rs"].encode()))
-    volumes={"work":("16Mi","/work"),"ipc":("16Mi","/arc-check"),"profile":("16Mi","/profile"),"tmp":("128Mi","/tmp")}
+    volumes={"work":("16Mi","/work"),"ipc":("16Mi","/arc-check"),"profile":("16Mi","/profile"),"tmp":("128Mi","/tmp"),"worker-tmp":("16Mi","/tmp")}
     def c(name,image,command,args,cpu,mem,mounts):
         return dict(name=name,image=image,imagePullPolicy="Never",command=command,args=args,
                     resources=dict(requests={"cpu":cpu,"memory":mem,"ephemeral-storage":"32Mi"},
@@ -48,7 +48,7 @@ def render(operation):
         flags.extend(["-c",option])
     flags.extend(["exec","--json","--ephemeral","--ignore-rules","--ignore-user-config","--skip-git-repo-check",
                   "Complete the fixed synthetic Rust edit. Use the registered cargo_check before correcting it."])
-    worker=c("worker",cli,["/bin/arc-supervise"],flags,"1","512Mi",[("work",False),("profile",False),("ipc",True)])
+    worker=c("worker",cli,["/bin/arc-supervise"],flags,"1","512Mi",[("work",False),("profile",False),("ipc",True),("worker-tmp",False)])
     worker["env"]=[dict(name="ARC_OPERATION",value=operation),dict(name="ARC_POD_UID",valueFrom=dict(fieldRef=dict(fieldPath="metadata.uid")))]
     worker["workingDir"]="/work"
     collector=c("collector",control,python,["collect",json.dumps(binding,sort_keys=True)],"250m","128Mi",[("work",True)])

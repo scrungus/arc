@@ -74,14 +74,17 @@ class FixtureAccounting(TestCase):
             if path.endswith("/"+name): return job
             if "labelSelector" in path: return dict(items=[pod])
             if "container=worker" in path: return dict(version=1,fixture=True,operation=op,pod_uid="pod1",
-                container="worker",exit=1,wall_usec=250,child_user_usec=11,child_system_usec=2,child_maxrss_kib=9)
-            if "metrics.k8s.io" in path or "container=collector" in path: raise RuntimeError("unavailable")
+                container="worker",exit=1,diagnostic=dict(stage="cli_exit",stderr="missing_path",tmp="tmp_unwritable",checker_socket=True,issuer_listening=True),wall_usec=250,child_user_usec=11,child_system_usec=2,child_maxrss_kib=9)
+            if "container=collector" in path: self.fail("collector never started")
+            if "metrics.k8s.io" in path: raise RuntimeError("unavailable")
             return pod
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
-            with self.assertRaises(RuntimeError): reader.collect(op,"job1",root,api)
+            with self.assertRaisesRegex(ValueError,"worker failed"): reader.collect(op,"job1",root,api)
             data=json.loads((root/"resources"/("checkout-"+op+".json")).read_bytes())
             self.assertIsNone(data["supervisor"]["container_lifetime_memory_peak_bytes"])
             self.assertEqual(data["supervisor"]["child_maxrss_kib"],9)
+            self.assertEqual(data["provider_usage_status"],"unknown")
+            self.assertEqual(data["diagnostic"]["tmp"],"tmp_unwritable")
             self.assertIsNone(data["kubernetes_metrics"])
             self.assertFalse((root/("checkout-"+op+".json")).exists())
