@@ -17,7 +17,14 @@ from campaigns.jev.fixture_inference import Fixture
 
 class Planner(Fixture):
     def infer(self,req,record):
-        choice=review.ACTION if review.ACTION in req.context["available"] else "stop"
+        if "preflight-cargo-feedback" in req.context["available"]:
+            choice="preflight-cargo-feedback"
+        elif review.ACTION in req.context["available"]:
+            assert req.context["environment_bootstrap"]["state"]=="verified"
+            choice=review.ACTION
+        else:
+            choice="stop"
+        # Fixed offline planner for the commissioning test.
         decision=dict(choice=choice,prediction="Enable bounded compiler feedback for later workers.",
                       rationale="Fixture operator review",alternatives="stop")
         return Result(decision,Usage("fixture-"+choice,dict(input_tokens=2,output_tokens=1)),env.digest(decision))
@@ -25,10 +32,12 @@ class Planner(Fixture):
 
 def commission_proposal(base,directory):
     argv=["commission",str(base),str(base/"plan"),"--enable-worker-task","jev-cli-arity","--accepted-source",str(directory),
-          "--offer-environment-review","--worker-backend","codex-snapshot","--mastermind-backend","fixture"]
+          "--offer-environment-review","--bootstrap-release",subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"--worker-backend","codex-snapshot","--mastermind-backend","fixture"]
     with patch.dict(commission.BACKENDS,fixture=Planner),patch.object(commission,"brief",return_value="synthetic review"),patch.object(sys,"argv",argv),contextlib.redirect_stdout(io.StringIO()) as out:
         commission.main()
-    return json.loads(out.getvalue())["results"][0]["summary"]["proposal"]
+    results=json.loads(out.getvalue())["results"]
+    assert [r["choice"] for r in results]==["preflight-cargo-feedback",review.ACTION]
+    return results[1]["summary"]["proposal"]
 
 
 def main():
