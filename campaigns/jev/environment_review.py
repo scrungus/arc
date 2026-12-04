@@ -8,7 +8,7 @@ import secrets
 import sqlite3
 import subprocess
 
-from arc_lab import worker_environment as environment
+from arc_lab import worker_environment as environment, bootstrap
 from . import accepted_arity
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,7 +45,37 @@ def propose(db, registered, rationale):
     return dict(proposal=identity, requested_revision=registered["proposed"], status="pending")
 
 
-def smoke(revision, release):
+def contract(revision, release, required=()):
+    import re
+    if not re.fullmatch("[0-9a-f]{40}",release) or revision!=accepted_arity.profiles()[1]:
+        raise ValueError("unsupported release or revision")
+    if set(required)-set(bootstrap.OPTIONAL):
+        raise ValueError("unknown capability")
+    def pin(path):
+        return accepted_arity.product.sha((ROOT/path).read_bytes())
+    return dict(version=1,scope="disposable synthetic arity checkout",backend="podman",
+                revision=revision,release=release,probe=pin("tests/accepted-tip-podman.sh"),
+                image_recipe=pin("runner/Containerfile.cli"),runtime_policy=pin("runner/preflight"),
+                checkout_policy=pin("runner/snapshot-handoff"),toolchain=accepted_arity.product.IMAGE,
+                evaluator=accepted_arity.evaluator_pin(False),required=list(bootstrap.STAGES)+sorted(set(required)))
+
+
+def preflight(db, spec):
+    record=bootstrap.begin(db,spec)
+    passed=[]
+    try:
+        proof=smoke(spec["revision"],spec["release"],passed)
+    except (OSError,ValueError,subprocess.SubprocessError) as error:
+        # Only expose a fixed classification; raw stderr and exception strings may contain paths.
+        diagnostic=(getattr(error,"stderr",None) or "")[-4096:]
+        if isinstance(diagnostic,bytes): diagnostic=diagnostic.decode(errors="replace")
+        reason="namespace_denied" if ("bwrap" in diagnostic and
+            any(term in diagnostic.lower() for term in ("operation not permitted","permission denied","no permissions"))) else None
+        return bootstrap.finish(db,record,passed,reason)
+    return bootstrap.finish(db,record,passed,proof=proof)
+
+
+def smoke(revision, release, progress=None):
     import re
     if not re.fullmatch("[0-9a-f]{40}",release):
         raise ValueError("full reviewed release commit required")
@@ -60,11 +90,24 @@ def smoke(revision, release):
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["git","clone","--quiet","--no-local","--no-checkout","--",str(ROOT),tmp],check=True)
         subprocess.run(["git","-C",tmp,"checkout","--quiet","--detach",release],check=True)
-        run = subprocess.run(["bash","tests/accepted-tip-podman.sh","serial"],cwd=tmp,
+        progress_file=Path(tmp)/".arc-bootstrap-progress"
+        try:
+            run = subprocess.run(["bash","tests/accepted-tip-podman.sh","serial"],cwd=tmp,
             env=dict(HOME=str(Path.home()),PATH="/usr/local/bin:/usr/bin:/bin",
-                     XDG_RUNTIME_DIR=f"/run/user/{os.getuid()}",ARC_REVIEW_NONCE=nonce),
+                     XDG_RUNTIME_DIR=f"/run/user/{os.getuid()}",ARC_REVIEW_NONCE=nonce,
+                     **({"ARC_BOOTSTRAP_PROGRESS":str(progress_file)} if progress is not None else {})),
             capture_output=True,text=True,timeout=600,check=True)
-    return verify_smoke(run.stdout,revision,release,nonce)
+        finally:
+            if progress is not None and progress_file.is_file():
+                observed=progress_file.read_text().splitlines()
+                if observed!=list(bootstrap.STAGES[:len(observed)]):
+                    raise ValueError("unexpected bootstrap stage record")
+                progress.extend(observed)
+    proof=verify_smoke(run.stdout,revision,release,nonce)
+    if progress is not None and (not re.fullmatch("[0-9a-f]{40}",proof.get("base_commit") or "")
+            or not re.fullmatch("(?:sha256:)?[0-9a-f]{64}",proof.get("worker_image") or "")):
+        raise ValueError("missing observed checkout or runtime identity")
+    return proof
 
 
 def verify_smoke(output, revision, release, nonce):
@@ -86,17 +129,18 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base",type=Path)
     parser.add_argument("directory",type=Path)
-    parser.add_argument("action",choices=("list","approve","reject"))
+    parser.add_argument("action",choices=("list","preflight","approve","reject"))
     parser.add_argument("--proposal")
     parser.add_argument("--reason")
     parser.add_argument("--release")
+    parser.add_argument("--require",action="append",choices=bootstrap.OPTIONAL,default=[])
     args=parser.parse_args()
     with closing(connect(args.base,args.directory)) as db:
         if args.action=="list":
             rows=db.execute("SELECT id,prior,proposed,rationale,coalesce(verdict,'pending') FROM environment_proposals LEFT JOIN environment_decisions ON proposal=id")
-            print(json.dumps([dict(zip(("id","prior","proposed","rationale","status"),r)) for r in rows]))
+            print(json.dumps([dict(zip(("id","prior","proposed","rationale","status"),r),bootstrap=bootstrap.latest(db,r[2])) for r in rows]))
             return
-        if not args.reason or not 1<=len(args.reason.strip())<=1024:
+        if args.action!="preflight" and (not args.reason or not 1<=len(args.reason.strip())<=1024):
             raise ValueError("bounded operator reason required")
         row=db.execute("SELECT prior,proposed FROM environment_proposals WHERE id=?",(args.proposal,)).fetchone()
         if not row or db.execute("SELECT 1 FROM environment_decisions WHERE proposal=?",(args.proposal,)).fetchone():
@@ -107,7 +151,20 @@ def main():
             return
         if row!=accepted_arity.profiles() or active(db)!=prior or not args.release:
             raise ValueError("stale or unsupported profile transition")
-        proof=smoke(revision,args.release)
+        previous=bootstrap.latest(db,revision)
+        required=set(args.require)
+        if previous:
+            required.update(set(previous["contract"]["required"]) & set(bootstrap.OPTIONAL))
+        spec=contract(revision,args.release,required)
+        if args.action=="preflight":
+            result=preflight(db,spec)
+            print(json.dumps(result))
+            return
+        if previous is None:
+            previous=preflight(db,spec)
+        if previous["contract"]!=spec or previous["state"]!="verified":
+            raise ValueError("incomplete bootstrap; inspect proposal evidence before approval")
+        proof=previous["proof"]
         evidence=environment.digest(proof)
         with db:
             db.execute("CREATE TABLE IF NOT EXISTS environment_smokes (digest TEXT PRIMARY KEY, proof TEXT NOT NULL)")

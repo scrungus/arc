@@ -10,13 +10,21 @@ stage=$(mktemp -d)
 name=arc-disk-fixture-$(cat /proc/sys/kernel/random/uuid)
 base=docker.io/library/alpine@sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332
 cleanup(){
- if [[ $? != 0 ]]; then tail -8 "$stage/wrapper-diagnostics" 2>/dev/null || :; fi
+ if [[ $? != 0 ]]; then
+   if [[ -n ${ARC_BOOTSTRAP_PROGRESS:-} && -f "$ARC_BOOTSTRAP_PROGRESS" ]] && ! grep -qx worker_start "$ARC_BOOTSTRAP_PROGRESS"; then
+     # Only the isolated scripted issuer writes these two markers.
+     if podman exec "$name-issuer" /bin/sh -c 'test -e "$1"' probe /tmp/req1; then mark worker_start; fi
+     if podman exec "$name-issuer" /bin/sh -c 'test -e "$1"' probe /tmp/observed-broken-edit; then mark scoped_edit; fi
+   fi
+   tail -c 4096 "$stage/wrapper-diagnostics" >&2 2>/dev/null || :
+ fi
  podman rm --ignore -f -t 0 "$name-issuer" >/dev/null
  podman volume rm "$name-work" >/dev/null 2>&1 || :
  podman rmi "localhost/$name-cli" >/dev/null 2>&1 || :
  rm -rf "$stage"
 }
 trap cleanup EXIT
+mark() { if [[ -n ${ARC_BOOTSTRAP_PROGRESS:-} ]]; then printf '%s\n' "$1" >> "$ARC_BOOTSTRAP_PROGRESS"; fi; }
 test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
 mkdir "$stage/build" "$stage/site" "$stage/site/cgi-bin"
 cp Containerfile.cli "$stage/build/Containerfile";cp source-edits.schema.json "$stage/build/"
@@ -28,6 +36,8 @@ cp -- "$host" "$stage/build/codex-code-mode-host"
 echo "ce6427e9edfadc3bf1fbc0c60b4724eff534e4dabd1193185897c87ce5838da8  $stage/build/codex-code-mode-host" | sha256sum -c --status
 echo 'COPY --chmod=0555 codex-code-mode-host /bin/codex-code-mode-host' >> "$stage/build/Containerfile"
 podman build -q --pull=never --network=none --http-proxy=false -t "localhost/$name-cli" "$stage/build" </dev/null >/dev/null
+export ARC_BOOTSTRAP_IMAGE="$(podman image inspect --format '{{.Id}}' "localhost/$name-cli")"
+mark image_setup
 python3 - "$stage/site" <<'PY'
 from pathlib import Path
 import json,sys
@@ -60,7 +70,7 @@ cat > "$stage/issuer.c" <<'C'
 #include <unistd.h>
 int main(){int fd=socket(AF_INET,SOCK_STREAM,0),n=0;struct sockaddr_in a={.sin_family=AF_INET,.sin_port=htons(8787),.sin_addr={htonl(INADDR_LOOPBACK)}};if(bind(fd,(void*)&a,sizeof a)||listen(fd,8))return 2;
 for(;;){int c=accept(fd,0,0);if(c<0)return 3;FILE*f=fdopen(c,"r+");char line[8192];int len=0;while(fgets(line,sizeof line,f)&&strcmp(line,"\r\n")){if(!strncasecmp(line,"content-length:",15))len=atoi(line+15);}if(len<=0||len>1000000){fclose(f);continue;}
-char name[64];snprintf(name,sizeof name,"/tmp/req%d",++n);FILE*req=fopen(name,"w");for(int i=0;i<len;i++){int ch=fgetc(f);if(ch==EOF)return 4;fputc(ch,req);}fclose(req);if(n==3){char *data=calloc(len+1,1);FILE *prev=fopen(name,"r");fread(data,1,len,prev);fclose(prev);if(!strstr(data,"E0308")){fprintf(stderr,"diagnostic missing\n");n=6;}free(data);}snprintf(name,sizeof name,"/site/%d",n);FILE*body=fopen(name,"r");if(!body)return 9;fseek(body,0,SEEK_END);long size=ftell(body);rewind(body);dprintf(c,"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: %ld\r\nConnection: close\r\n\r\n",size);while(fgets(line,sizeof line,body))write(c,line,strlen(line));fclose(body);fclose(f);}}
+char name[64];snprintf(name,sizeof name,"/tmp/req%d",++n);FILE*req=fopen(name,"w");for(int i=0;i<len;i++){int ch=fgetc(f);if(ch==EOF)return 4;fputc(ch,req);}fclose(req);if(n==3){char *data=calloc(len+1,1);FILE *prev=fopen(name,"r");fread(data,1,len,prev);fclose(prev);if(!strstr(data,"E0308")){fprintf(stderr,"diagnostic missing\n");n=6;}else{FILE *m=fopen("/tmp/observed-broken-edit","w");if(!m)return 9;fclose(m);}free(data);}snprintf(name,sizeof name,"/site/%d",n);FILE*body=fopen(name,"r");if(!body)return 9;fseek(body,0,SEEK_END);long size=ftell(body);rewind(body);dprintf(c,"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: %ld\r\nConnection: close\r\n\r\n",size);while(fgets(line,sizeof line,body))write(c,line,strlen(line));fclose(body);fclose(f);}}
 C
 cc -w -static -O2 -o "$stage/site/issuer" "$stage/issuer.c"
 if [[ $ARC_TEST_SCENARIO = async ]]; then
@@ -139,6 +149,7 @@ from campaigns.jev import commission
 from arc_lab.accepted_tip import AcceptedTip
 import contextlib, io, sys
 parent = git("rev-parse","HEAD")
+if os.environ.get("ARC_BOOTSTRAP_PROGRESS"): os.environ["ARC_BOOTSTRAP_BASE"]=parent
 config=st/"roles.json"
 config.write_text(json.dumps({"worker":{"model":"gpt-6-luna","effort":"low"}}))
 with patch.object(launcher,"WRAPPER",st/"wrapper"),patch.object(commission,"brief",return_value="synthetic arity fixture"),patch.object(product_worker,"REV",parent),patch.object(product_worker,"vendor_files",return_value={}):
@@ -199,6 +210,10 @@ with patch.object(launcher,"WRAPPER",st/"wrapper"),patch.object(commission,"brie
    rows=list(map(json.loads,journal.read_text().splitlines()))
    art=rows[-1]["artifact"]
    assert art["verdict"]=="passed" and art["base"]==parent
+   if idx==0 and os.environ.get("ARC_BOOTSTRAP_PROGRESS"):
+    # The mock's third request receives a repair only after the real compiler diagnostic.
+    with open(os.environ["ARC_BOOTSTRAP_PROGRESS"],"a") as progress:
+     progress.write("worker_start\nscoped_edit\nbad_build_repair\nartifact_roundtrip\n")
    with sqlite3.connect(st/"codex-campaign.sqlite3") as meter:
     campaign,_=token_usage.campaign_scope(meter,None)
     store=AcceptedTip(st/"accepted"/campaign,repo,git("rev-parse","HEAD"))
@@ -217,9 +232,16 @@ cargo test --offline --locked --test operator_probe -- --exact locked_binary_run
 test "$(cat /tmp/arc-review-tested)" = locked_binary_runs
 printf '%s' verified
 """
+     original={name:store.git("cat-file","blob",oid) for name,(_,oid) in store.files(os.environ["ARC_BOOTSTRAP_BASE"]).items()} if "ARC_BOOTSTRAP_BASE" in os.environ else None
+     if original is not None:
+      assert product_worker.check(original,{})=="surplus_accepted"
+      assert product_worker.check(checkout,{})=="surplus_rejected_before_open"
+      with open(os.environ["ARC_BOOTSTRAP_PROGRESS"],"a") as progress: progress.write("independent_good_bad_grade\n")
      assert product_worker.check(checkout,{},script=check_script)=="verified"
+     if original is not None:
+      with open(os.environ["ARC_BOOTSTRAP_PROGRESS"],"a") as progress: progress.write("locked_build_test\n")
      print("ARC_SMOKE "+json.dumps(dict(revision=revision,nonce=os.environ["ARC_REVIEW_NONCE"],
-         accepted_commit=art["candidate"],evaluation=art["receipt"],locked_build=True,executed_test="operator_probe::locked_binary_runs",rust_image=product_worker.IMAGE)))
+         base_commit=os.environ.get("ARC_BOOTSTRAP_BASE"),worker_image=os.environ.get("ARC_BOOTSTRAP_IMAGE"),accepted_commit=art["candidate"],evaluation=art["receipt"],locked_build=True,executed_test="operator_probe::locked_binary_runs",rust_image=product_worker.IMAGE)))
     parent=art["candidate"]
     assert parent==store.tip() and art["parent"]==art["base"]
     print("PASS commission planner selection, pinned CLI edit, cargo check, independent grade, parent",idx+1,"fixture tokens",token_usage.summary(meter)["known_tokens"])

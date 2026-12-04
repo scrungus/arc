@@ -306,6 +306,8 @@ def main():
     parser.add_argument("--continuation-trials", type=int, choices=range(1,13), help="maximum registered trials in a scoped serial continuation (default 1)")
     parser.add_argument("--emergency-max-calls", type=int, help="optional per-tranche planner safety stop")
     parser.add_argument("--role-config", type=Path, help="JSON with independent mastermind and worker model/effort pairs")
+    parser.add_argument("--bootstrap-release", help="Offer the pinned disposable environment rehearsal to the planner")
+    parser.add_argument("--bootstrap-require",action="append",default=[],choices=("project_instructions","private_input","live_provider","gpu"))
     parser.add_argument("--offer-environment-review", action="store_true", help="offer the registered environment proposal to the serial planner")
     parser.add_argument("--accepted-source", type=Path, help="campaign-local accepted Git store for the serial CLI arity worker")
     parser.add_argument("--worker-task", choices=["rank-key", "shortlist-patch", "jev-cli-arity"], help="separately admit one offline-evaluated coding artifact")
@@ -355,6 +357,8 @@ def main():
         async_config = async_workers.policy(args.async_policy, args.async_policy_sha256, catalog)
         if args.emergency_max_calls is not None:
             async_config["planner_calls"] = min(async_config["planner_calls"], args.emergency_max_calls)
+    if (args.bootstrap_release and not args.offer_environment_review) or (args.bootstrap_require and not args.bootstrap_release):
+        raise ValueError("bootstrap needs an explicitly offered review and release")
     if args.offer_environment_review and (not args.accepted_source or args.async_policy or args.worker_only):
         parser.error("environment proposals require a serial mixed accepted-source commission")
     if args.accepted_source and not accepted_async and not (catalog or args.enable_worker_task == "jev-cli-arity"):
@@ -643,8 +647,23 @@ def main():
             environment_offer = environment_review.offer(review_db)
             if environment_offer:
                 menu[environment_review.ACTION] = environment_offer["objective"]
-                commission["environment_review"] = environment_offer
+                commission["environment_review"] = dict(environment_offer,bootstrap=environment_review.bootstrap.latest(
+                    review_db,environment_offer["proposed"]))
+                if args.bootstrap_release:
+                    spec=environment_review.contract(environment_offer["proposed"],args.bootstrap_release,args.bootstrap_require)
+                    previous=commission["environment_review"]["bootstrap"]
+                    if previous and not set(previous["contract"]["required"]).issubset(spec["required"]):
+                        raise ValueError("cannot weaken registered bootstrap requirements")
+                    commission["environment_review"]["contract"]=spec
+                    if not review_db.execute("SELECT 1 FROM environment_bootstrap WHERE attempt=?",
+                                             (environment_review.bootstrap.attempt_id(spec),)).fetchone():
+                        menu["preflight-cargo-feedback"]="Run the registered disposable offline worker bootstrap checks; return evidence for review."
         def dispatch_selected(key, task_id=None, prediction=None):
+            if environment_offer and key=="preflight-cargo-feedback" and key in menu:
+                result=environment_review.preflight(review_db,spec)
+                menu.pop(key,None)
+                commission["environment_review"]["bootstrap"]=result
+                return result,result
             if environment_offer and key == environment_review.ACTION:
                 result = environment_review.propose(review_db,environment_offer,prediction)
                 return result,result
