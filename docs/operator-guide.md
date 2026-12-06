@@ -9,8 +9,8 @@ ARC runs bounded synthetic CPU experiments from a reviewed research contract and
 Use a Git checkout, Git, Python 3.11+, and libseccomp.so.2. On an Apple-silicon Mac use the Linux VM for evaluation. The checkout must remain at the campaign's recorded revision while executing. No package install is needed for the CLI or dashboard. The optional MCP adapter needs the SDK in requirements-mcp.txt.
 
 ```sh
-git clone https://github.com/scrungus/research-bot.git
-cd research-bot
+git clone https://github.com/scrungus/arc.git
+cd arc
 export ARC_HOME="$PWD/.arc"
 ./arc doctor
 ./arc init

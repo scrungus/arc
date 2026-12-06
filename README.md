@@ -11,8 +11,8 @@ How much work does it take to find the same keys repeatedly? This example compar
 Use Linux with Git, Python 3.11 or later, and `libseccomp.so.2`. A Linux VM works too. The example runs locally without credentials, a GPU, or a cluster.
 
 ```sh
-git clone https://github.com/scrungus/research-bot.git
-cd research-bot
+git clone https://github.com/scrungus/arc.git
+cd arc
 export ARC_HOME="$PWD/.arc"
 ./arc setup cpu --jobs 1
 ./arc job "Can an index reduce the work of repeated lookups?" cpu lookup@1
