@@ -20,14 +20,15 @@ trap cleanup EXIT
 test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
 mkdir "$stage/build" "$stage/site" "$stage/site/cgi-bin"
 cp Containerfile.cli "$stage/build/Containerfile";cp source-edits.schema.json "$stage/build/"
-cp ~/.local/bin/codex "$stage/build/"
+bin=$(./preflight launcher-path)
+cp -- "$bin" "$stage/build/codex"
 echo "fd23df981d9e8453e0ce40dd40017ea0d171bc46d78e47dde3ce793ee31d9d63  $stage/build/codex"|sha256sum --status -c
 cc -static -O2 -o "$stage/build/sentinel" sentinel.c
-host="$(dirname "$(readlink -f "$HOME/.local/bin/codex")")/codex-code-mode-host"
+host="$(dirname "$bin")/codex-code-mode-host"
 cp -- "$host" "$stage/build/codex-code-mode-host"
 echo "ce6427e9edfadc3bf1fbc0c60b4724eff534e4dabd1193185897c87ce5838da8  $stage/build/codex-code-mode-host" | sha256sum -c --status
 echo 'COPY --chmod=0555 codex-code-mode-host /bin/codex-code-mode-host' >> "$stage/build/Containerfile"
-podman build -q --pull=never --network=none --http-proxy=false -t "localhost/$name-cli" "$stage/build" </dev/null >/dev/null
+podman build -q --layers --pull=never --network=none --http-proxy=false -t "localhost/$name-cli" "$stage/build" </dev/null >/dev/null
 python3 - "$stage/site" <<'PY'
 from pathlib import Path
 import json,sys

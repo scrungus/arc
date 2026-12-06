@@ -132,6 +132,11 @@ The GPU request reserves one schedulable slot. On time-sliced hardware it does
 not guarantee exclusive VRAM or uncontended timing. Research network acquisition
 and arbitrary workloads are unavailable on this adapter.
 
+The launcher prefers its checksum-pinned Codex 0.173.0 standalone release over
+the auto-updated `~/.local/bin/codex` symlink. If that symlink points to the
+exact approved binary, it can also supply the release. Run
+`./runner/preflight launcher-path` to see which binary passed verification.
+
 For the pinned Linux amd64 CLI, run `./arc planner-preflight --provider` from
 the release checkout on the rootless Podman host. It builds disposable images,
 checks the unsigned-in CLI, verifies provider TLS and proxy denials, and tests
