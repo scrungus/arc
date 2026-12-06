@@ -1,4 +1,6 @@
 import argparse
+import sys
+import subprocess
 import html
 import json
 import os
@@ -156,6 +158,23 @@ def main():
     approval = cmd.add_parser("approve-evaluator")
     approval.add_argument("proposal", type=Path)
     approval.add_argument("digest")
+    exp09 = cmd.add_parser("dendrite-exp09", help="Measure a reviewed DENDRITE revision")
+    exp09.add_argument("--repo", type=Path, required=True)
+    exp09.add_argument("--python", type=Path, required=True)
+    exp09.add_argument("--baseline", required=True)
+    exp09.add_argument("--candidate")
+    exp09.add_argument("--profile", choices=("smoke", "baseline"), default="smoke")
+    exp09.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    exp09.add_argument("--seeds", nargs="+", type=int)
+    exp09.add_argument("--timeout", type=int, default=3600)
+    promote = cmd.add_parser("dendrite-promote", help="Advance an ARC research branch")
+    promote.add_argument("--repo", type=Path, required=True)
+    promote.add_argument("--branch", required=True)
+    promote.add_argument("--evidence", required=True)
+    promote.add_argument("--development-evidence", required=True)
+    promote.add_argument("--min-gain", type=float, required=True)
+    promote.add_argument("--null-tolerance", type=float, required=True)
+    cmd.add_parser("evidence").add_argument("digest")
     job = cmd.add_parser("job")
     for field in ("prompt", "environment", "evaluator"):
         job.add_argument(field)
@@ -276,8 +295,6 @@ def main():
             from .isolation import probe
 
             if a.provider:
-                import subprocess
-
                 script = Path(__file__).resolve().parents[1] / "runner" / "preflight"
                 if subprocess.run([script], check=False).returncode:
                     raise ValueError("provider preflight failed; device login disabled")
@@ -305,6 +322,17 @@ def main():
                 out = submit_gpu(lab, a.prompt, a.evaluator)
             else:
                 out = job(lab, a.prompt, a.environment, a.evaluator)
+        elif n == "dendrite-exp09":
+            from .dendrite import evaluate
+
+            out = evaluate(lab, a)
+        elif n == "dendrite-promote":
+            from .dendrite import promote
+
+            out = promote(lab, a)
+        elif n == "evidence":
+            sys.stdout.buffer.write(lab.read(a.digest))
+            return
         elif n == "init":
             out = {"home": str(lab.home), "schema": 2}
         elif n == "doctor":
@@ -365,7 +393,7 @@ def main():
             serve(lab, a.port)
             return
         print(out if isinstance(out, str) else json.dumps(out, indent=2))
-    except (ValueError, OSError, KeyError, RuntimeError) as exc:
+    except (ValueError, OSError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
         parser.exit(2, f"arc: {exc}\n")
 
 

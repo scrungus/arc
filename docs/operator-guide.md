@@ -271,3 +271,61 @@ Each admitted model call can include multiple provider requests. Token
 accounting settles on the attributable CLI receipt. A campaign ceiling or
 role allowance can deny another admission, but a call already in flight can
 overshoot its remaining allowance, including in soft mode.
+
+### DENDRITE EXP-09
+
+The operator can replay EXP-09 on a Linux host with an existing Python runtime
+that imports PyTorch and NumPy. The smoke profile checks the plumbing. The
+baseline profile runs the synthetic EXP-09 task at full and zero coupling with
+three paired seeds by default. The report includes connected, isolated, shuffled
+message and monolith losses. Its evidence digest identifies the report in ARC's
+blob store. The report links the raw probe rows, logs and evaluator source.
+
+Run with a reviewed commit in a local DENDRITE checkout. This operator command
+executes its Python code on the host. Use an isolated execution host for code
+you have not reviewed. Keep Git credentials with the trusted Git operator.
+
+```sh
+./arc dendrite-exp09 --repo "$DENDRITE_REPO" --python "$DENDRITE_PYTHON" --baseline HEAD
+./arc dendrite-exp09 --repo "$DENDRITE_REPO" --python "$DENDRITE_PYTHON" \
+  --baseline HEAD --profile baseline --device cpu
+./arc evidence REPORT_DIGEST > report.json
+```
+
+Use `--device cuda` on a host where the selected PyTorch runtime has CUDA access.
+Retain the interpreter and dependency environment that produced the report. CPU
+and CUDA reports record their runtime and should be compared separately.
+
+To iterate, create `arc/dendrite-accepted` at the reviewed baseline. Have a
+planner or worker create each candidate commit in a separate Git worktree
+starting from that branch. The worker can read the research agenda, results
+and source. Keep the accepted branch out of any worktree so promotion can
+advance it atomically.
+
+```sh
+git -C "$DENDRITE_REPO" branch arc/dendrite-accepted BASELINE_SHA
+git -C "$DENDRITE_REPO" worktree add -b arc/exp09-trial-1 "$TRIAL_WORKTREE" arc/dendrite-accepted
+# The worker edits model or runtime code and commits in "$TRIAL_WORKTREE".
+./arc dendrite-exp09 --repo "$DENDRITE_REPO" --python "$DENDRITE_PYTHON" \
+  --baseline arc/dendrite-accepted --candidate arc/exp09-trial-1 --profile baseline
+```
+
+EXP-09 candidate comparisons hold the experiment and synthetic data generator
+fixed. Review development measurements, choose the minimum practical gain
+and null tolerance in NLL units from baseline variability, and confirm on
+fresh seeds before promotion. The minimum gain applies to the connected loss
+improvement, the change in communication gain, and the candidate's real
+versus shuffled message gain. At zero coupling both the mean communication
+gain and the mean message gain must be within the null tolerance.
+
+```sh
+./arc dendrite-promote --repo "$DENDRITE_REPO" --branch arc/dendrite-accepted \
+  --development-evidence DEVELOPMENT_DIGEST --evidence CONFIRMATION_DIGEST \
+  --min-gain "$MIN_GAIN" --null-tolerance "$NULL_TOLERANCE"
+git -C "$DENDRITE_REPO" push origin arc/dendrite-accepted
+```
+
+Promotion checks the branch still points at the scored baseline. The next
+trial starts from the updated ref. The push uses the operator's normal Git
+credentials. An SSH origin uses SSH credentials. For an HTTPS origin, GitHub
+CLI credentials can be configured with `gh auth setup-git`.
