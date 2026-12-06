@@ -167,6 +167,19 @@ def main():
     exp09.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     exp09.add_argument("--seeds", nargs="+", type=int)
     exp09.add_argument("--timeout", type=int, default=3600)
+    exp09_gpu = cmd.add_parser("dendrite-k8s-submit", help="Queue EXP-09 on the ARC GPU slot")
+    exp09_gpu.add_argument("--repo", type=Path, required=True)
+    exp09_gpu.add_argument("--baseline", required=True)
+    exp09_gpu.add_argument("--candidate")
+    exp09_gpu.add_argument("--profile", choices=("smoke", "baseline"), default="smoke")
+    exp09_gpu.add_argument("--seeds", nargs="+", type=int)
+    exp09_gpu.add_argument("--deadline", type=int, default=7200)
+    exp09_gpu.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
+    exp09_gpu.add_argument("--kubeconfig", type=Path, required=True)
+    exp09_gpu.add_argument("--image", required=True)
+    exp09_status = cmd.add_parser("dendrite-k8s-status", help="Collect a queued EXP-09 attempt")
+    exp09_status.add_argument("attempt")
+    exp09_status.add_argument("--kubeconfig", type=Path, required=True)
     promote = cmd.add_parser("dendrite-promote", help="Advance an ARC research branch")
     promote.add_argument("--repo", type=Path, required=True)
     promote.add_argument("--branch", required=True)
@@ -326,6 +339,10 @@ def main():
             from .dendrite import evaluate
 
             out = evaluate(lab, a)
+        elif n in ("dendrite-k8s-submit", "dendrite-k8s-status"):
+            from . import dendrite_k8s
+
+            out = (dendrite_k8s.submit if n.endswith("submit") else dendrite_k8s.status)(lab, a)
         elif n == "dendrite-promote":
             from .dendrite import promote
 

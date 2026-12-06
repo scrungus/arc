@@ -329,3 +329,39 @@ Promotion checks the branch still points at the scored baseline. The next
 trial starts from the updated ref. The push uses the operator's normal Git
 credentials. An SSH origin uses SSH credentials. For an HTTPS origin, GitHub
 CLI credentials can be configured with `gh auth setup-git`.
+
+#### Kubernetes EXP-09
+
+Kubernetes handles scheduling and runs training inside the evaluator Job. The
+planner and source worker can exit once they have a commit and an attempt ID.
+The controller can collect the result later from any session that uses the same
+ARC home. The dedicated `arc-exp09` namespace has one evaluator pod slot and a
+one-GPU quota. The diagnostic namespace remains separate.
+
+The cluster operator renders the dedicated namespace, quota, scoped dispatcher
+and admission policy with the vetted PyTorch image digest:
+
+```sh
+python3 runner/dendrite/render.py --image "$EXP09_IMAGE" > exp09-cluster.json
+kubectl create -f exp09-cluster.json
+```
+
+Use a kubeconfig scoped to `system:serviceaccount:arc-exp09:arc-dispatch` on
+the controller. The training pod uses a separate service account without a
+mounted token or access to GitHub. The controller stages only the source
+directories used by EXP-09. The synthetic experiment needs no dataset
+download. Run development and confirmation as separate Jobs with disjoint
+seeds.
+
+```sh
+./arc dendrite-k8s-submit --repo "$DENDRITE_REPO" --baseline arc/dendrite-accepted \
+  --candidate arc/exp09-trial-1 --profile baseline --seeds 0 1 2 \
+  --deadline 7200 --kubeconfig "$EXP09_KUBECONFIG" --image "$EXP09_IMAGE"
+./arc dendrite-k8s-status ATTEMPT --kubeconfig "$EXP09_KUBECONFIG"
+./arc evidence REPORT_DIGEST > report.json
+```
+
+Schedule collection before the Job's 24-hour TTL expires. ARC stores raw
+measurements and the Kubernetes Job identity when collection succeeds.
+A lost submission response leaves the attempt reserved until its Job is
+reconciled, so the controller does not accidentally start a duplicate Job.

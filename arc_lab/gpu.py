@@ -68,6 +68,8 @@ def template(name, image):
 
 
 class Cluster:
+    namespace = NS
+
     def __init__(self, config):
         self.config = str(Path(config).resolve(strict=True))
 
@@ -78,7 +80,7 @@ class Cluster:
                 "--kubeconfig",
                 self.config,
                 "-n",
-                NS,
+                self.namespace,
                 "--request-timeout=8s",
                 *args,
             ],
@@ -95,7 +97,7 @@ class Cluster:
         identity = json.loads(self.call("auth", "whoami", "-o", "json"))
         if (
             identity["status"]["userInfo"]["username"]
-            != "system:serviceaccount:arc-jobs:arc-dispatch"
+            != f"system:serviceaccount:{self.namespace}:arc-dispatch"
         ):
             raise ValueError("dedicated arc-dispatch identity required")
         quota = json.loads(self.call("get", "resourcequota", "arc-limit", "-o", "json"))

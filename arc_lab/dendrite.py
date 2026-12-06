@@ -82,17 +82,18 @@ def run_revision(lab, repo, commit, python, configs, timeout):
             if process.returncode or not output.is_file():
                 tail = process.stdout.decode(errors="replace")[-1500:]
                 raise ValueError(f"EXP-09 failed for {commit}; log {log}\n{tail}")
-            raw = output.read_bytes()
-            measurements = json.loads(raw)
-            summary = summarize(measurements.pop("probes"), config)
-            rows.append({
-                "config": config,
-                "runtime": measurements,
-                "metrics": summary,
-                "raw": lab.blob(raw),
-                "log": log,
-            })
+            rows.append(record(lab, config, output.read_bytes(), log))
     return rows
+
+
+
+def record(lab, config, raw, log):
+    measurements = json.loads(raw)
+    summary = summarize(measurements.pop("probes"), config)
+    return {
+        "config": config, "runtime": measurements, "metrics": summary,
+        "raw": lab.blob(raw), "log": log,
+    }
 
 
 def compare(baseline, candidate):
@@ -110,10 +111,8 @@ def compare(baseline, candidate):
     ]
 
 
-def evaluate(lab, args):
+def inputs(args):
     repo = args.repo.resolve()
-    # Keep the virtual environment executable path, even when it is a symlink.
-    python = args.python.absolute()
     baseline = git(repo, "rev-parse", "--verify", "--end-of-options", args.baseline + "^{commit}")
     candidate = None
     if args.candidate:
@@ -139,19 +138,31 @@ def evaluate(lab, args):
         for coupling in (1.0, 0.0)
         for seed in seeds
     ]
+    return repo, baseline, candidate, configs
+
+
+def evaluate(lab, args):
+    repo, baseline, candidate, configs = inputs(args)
+    # Keep the virtual environment executable path, even when it is a symlink.
+    python = args.python.absolute()
+    before = run_revision(lab, repo, baseline, python, configs, args.timeout)
+    after = run_revision(lab, repo, candidate, python, configs, args.timeout) if candidate else None
+    return save_report(lab, args.profile, baseline, candidate, before, after)
+
+
+def save_report(lab, profile, baseline, candidate, before, after, execution=None):
     evaluator_source = {
         file.name: lab.blob(file.read_bytes())
         for file in (Path(__file__), WORKER)
     }
-    before = run_revision(lab, repo, baseline, python, configs, args.timeout)
-    after = run_revision(lab, repo, candidate, python, configs, args.timeout) if candidate else None
     if after is not None and any(a["runtime"] != b["runtime"] for a, b in zip(before, after)):
         raise ValueError("baseline and candidate used different runtimes")
     report = {
         "evaluator": EVALUATOR,
         "arc_revision": revision(),
         "evaluator_source": evaluator_source,
-        "profile": args.profile,
+        "profile": profile,
+        "execution": execution or {"kind": "local"},
         "baseline_commit": baseline,
         "candidate_commit": candidate,
         "baseline": before,
