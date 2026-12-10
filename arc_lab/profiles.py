@@ -30,6 +30,9 @@ def approve_version(lab, path, expected):
     if len(raw) > 4096 or hashlib.sha256(raw).hexdigest() != expected:
         raise ValueError("reviewed proposal digest required")
     proposal = json.loads(raw)
+    if isinstance(proposal, dict) and proposal.get("kind") == "planning-observer-v1":
+        from .planning_observer import approve
+        return approve(lab, path, raw, proposal)
     if not isinstance(proposal, dict) or set(proposal) != {
         "version",
         "parent",
