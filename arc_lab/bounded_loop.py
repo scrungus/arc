@@ -148,7 +148,7 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
             state = "token limit reached"
             break
         from .worker_result import deliver
-        worker_messages = deliver(usage_db, operation)
+        worker_messages = deliver(usage_db, operation, packet)
         if worker_messages:
             packet = dict(packet, worker_results_as_untrusted_evidence=worker_messages)
         record("planner_reserved", dict(turn=turn + 1, operation=operation,
@@ -162,11 +162,19 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         if launch_check:
             from .launcher import phase
             account.launch_phase = lambda name, code: phase(usage_db, operation, name, code)
-        if observe_planner:
-            decision, receipt = observe_planner(packet, account)
-        else:
-            decision, receipt = planner(packet)
+        try:
+            if observe_planner:
+                decision, receipt = observe_planner(packet, account)
+            else:
+                decision, receipt = planner(packet)
+        except Exception:
+            from .worker_result import release_before_exec
+            release_before_exec(usage_db, operation)
+            raise
         accounted = account(receipt)
+        if accounted and worker_messages:
+            from .worker_result import acknowledge
+            acknowledge(usage_db, operation, receipt)
         reason=decision.pop("closing_reason",None) if soft and not closing_task else None
         if reason is not None and (not isinstance(reason,str) or not 0<len(reason.strip())<=500):
             raise ValueError("invalid closing reason")

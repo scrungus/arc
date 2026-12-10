@@ -431,6 +431,8 @@ def main():
             return
         if existing_meter:
             campaign_db = stack.enter_context(closing(sqlite3.connect(scope_path)))
+            from arc_lab.worker_result import recover_prelaunch
+            recover_prelaunch(campaign_db)
             campaign_id, limit = campaign_scope(campaign_db, args.token_limit)
         args.state.mkdir(mode=0o700,exist_ok=True)
         lock = stack.enter_context((args.state / "lock").open("a"))

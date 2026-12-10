@@ -287,8 +287,15 @@ python -m arc_lab.worker_result /path/to/campaign.sqlite3 OPERATION_UUID
 ```
 
 The campaign database retains up to 256 ordered CLI lifecycle records including
-edit status, check calls and available exit codes. Arguments, command output,
-provider messages and authentication data are excluded. A partial capture or
+edit status, check calls and available exit codes. The registered Cargo checker retains bounded Rust error codes and source line
+numbers from its output. Unknown command output and arbitrary compiler messages
+are omitted. The released Kubernetes dev-cpu slot stores its fixed controller
+diagnostic in the private slot's `check-log.json` before cleanup.
+Arguments, provider messages and authentication data are excluded. A partial capture or
 missing stream is marked explicitly. Historical operations have no backfilled
-transcript. A mastermind dispatch claimed before a crash may have uncertain
-delivery and is never automatically resent.
+transcript. The archive reader includes the original worker reason and its delivery state.
+A reason is bound to a planner operation and its private wire packet before
+dispatch. A returned answer with matching settled usage acknowledges delivery.
+Only a recorded failure to create the wrapper releases the reason for a new
+admitted turn. An ambiguous send stays pending. Claims from an older installation
+without a matching handoff record appear as legacy unverified.

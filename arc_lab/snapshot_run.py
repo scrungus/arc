@@ -140,8 +140,15 @@ def execute(request, record, route):
                         archive(dict(partial, status="partial"))
                 else:
                     if "transcript" in info:
-                        archive(dict(info["transcript"], exit_code=info["code"],
-                                     observations=info["tool_observations"]))
+                        transcript = dict(info["transcript"], exit_code=info["code"],
+                                          observations=info["tool_observations"])
+                        errors = info["tool_observations"].get("patch_verification_error_lines")
+                        if type(errors) is int and errors > 0:
+                            transcript["editor_stderr"] = dict(diagnostic="apply_patch verification failed",
+                                                             occurrences=errors, detail="arguments omitted")
+                        if (root / "check-log.json").exists():
+                            transcript["build_check"] = json.loads((root / "check-log.json").read_bytes())
+                        archive(transcript)
         finally:
             clean = cleanup(operation)
     record("wrapper_exited", proc.returncode)

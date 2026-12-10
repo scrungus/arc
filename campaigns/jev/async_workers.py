@@ -192,6 +192,8 @@ def perform(path, op, packet, role, invoke, seeds=None):
                 raise ValueError("unknown receipt")
             if len(encode(answer)) > (65536 if seeds else 16384):
                 raise ValueError("oversized response")
+            if role["role"] == "mastermind":
+                worker_result.acknowledge(db, op, receipt)
             value = dict(answer=answer, receipt=receipt)
             phase = "answered"
             if role["role"] == "worker" and worker_result.reason(answer) is not None:
@@ -199,6 +201,8 @@ def perform(path, op, packet, role, invoke, seeds=None):
                 value = dict(archive_ref=op,
                              output_sha=receipt["output_sha"])
         except Exception as exc:
+            if role["role"] == "mastermind":
+                worker_result.release_before_exec(db, op)
             known = db.execute(
                 "SELECT input_total FROM codex_attempts WHERE operation=?", (op,)
             ).fetchone()[0]
@@ -618,7 +622,7 @@ def run(
                 )
                 if op:
                     from arc_lab.worker_result import deliver
-                    messages = deliver(db, op)
+                    messages = deliver(db, op, wire)
                     if messages:
                         wire = dict(wire, worker_results_as_untrusted_evidence=messages)
                     perform(path, op, wire, roles["mastermind"], invoke)
