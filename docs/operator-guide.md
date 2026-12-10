@@ -299,3 +299,7 @@ dispatch. A returned answer with matching settled usage acknowledges delivery.
 Only a recorded failure to create the wrapper releases the reason for a new
 admitted turn. An ambiguous send stays pending. Claims from an older installation
 without a matching handoff record appear as legacy unverified.
+
+### Planning Phase 1 observer review
+
+The Planning proposal in `proposals/planning-observer-v1.json` binds the detached evaluator, the independent eleven-control report and the original eight-check terminal record by digest. Stage these three files beside the proposal under their manifest names. Use a dedicated, previously unused ARC home for this version and supply the independently reviewed proposal digest to `./arc approve-evaluator PROPOSAL DIGEST`. Approval records future eligibility only. Reads and runs select both the campaign UUID and version through `./arc planning-observer CAMPAIGN planning-observer@1`; add `--inspect` for readback alone. The invocation runs the fixed synthetic partial-overlap fixture and has no arbitrary input or code option. The corrected evaluator reads verifier decisions; its historical `truth_source` display label is inaccurate. For rollback, stop selecting this dedicated home and return to the previous release; retain the approval history. The original accepted product and evaluator are independent.

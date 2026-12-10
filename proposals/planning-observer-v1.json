@@ -1,0 +1,19 @@
+{
+  "accepted_product": "416fb388692f7fe8e14838ff9f29d5387f813498",
+  "activation": "future-only",
+  "campaign": "67b4ffa4-6489-43b1-abdb-2bc61361d66f",
+  "files": {
+    "independent-controls.json": "323036e6f151ccaf7696366a564015d2ed79800a5498cfca4c1de3f8b88b042c",
+    "observability_evaluator.py": "8e020e043a6b51d4d9812957a09bcd03e12c99f66b7cb9633dc5fab038b6acc5",
+    "terminal.json": "121c39021db4ee4249202c7e93da4ea18198b557c5831da0c3711480c73cb966"
+  },
+  "image": "c03725e0f4ab543820ee7a740238fbb865f6599f5702f9664f7d8cd05da677dd",
+  "kind": "planning-observer-v1",
+  "legacy_grade": "b869932ae1c350268ea7e0f7ba6575f9f478d2a2cffd915fa0b8a25f8a9831c0",
+  "reviewed_fixture_base": "ebd516a66ef546cc57150e8b5e71e1381062bdf8ed26a34b8809d8d5da90484f",
+  "reviewed_fixture_runner": "b8e9827dd1967b1d29d687947be9a9cca335d9a8c452bca2c80aa6bf6ee3b55e",
+  "runner_sha256": "7c7846f691a21da0fc4545dd0ac500d108e88b2e7c2a0b84129a14c10850087e",
+  "scope": "phase1-synthetic-observer",
+  "version": "planning-observer@1",
+  "worker_operation": "f450e9da-650d-4471-a73a-b236df910d54"
+}

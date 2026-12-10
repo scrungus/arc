@@ -153,6 +153,10 @@ def main():
     for sub in ("gpu-status", "gpu-cancel"):
         cmd.add_parser(sub).add_argument("attempt")
     cmd.add_parser("planner-preflight").add_argument("--provider", action="store_true")
+    observer = cmd.add_parser("planning-observer")
+    observer.add_argument("campaign")
+    observer.add_argument("version")
+    observer.add_argument("--inspect", action="store_true")
     approval = cmd.add_parser("approve-evaluator")
     approval.add_argument("proposal", type=Path)
     approval.add_argument("digest")
@@ -284,6 +288,9 @@ def main():
                 out = {"provider_preflight": "passed", "device_login_ready": True}
             else:
                 out = probe(lab)
+        elif n == "planning-observer":
+            from .planning_observer import invoke
+            out = invoke(lab, a.campaign, a.version, inspect_only=a.inspect)
         elif n == "approve-evaluator":
             from .profiles import approve_version
 
