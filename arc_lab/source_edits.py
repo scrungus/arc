@@ -24,7 +24,7 @@ def packet(context):
         raise ValueError("invalid registered source snapshot")
     instructions = context["instructions"].split(").", 1)[1]
     return dict(context, instructions=(
-        "Return one JSON object with path and edits. Each edit has old and new strings. "
+        "Return a JSON object with result containing either path and edits or only reason (a nonempty explanation up to 4096 UTF-8 bytes). Each edit has old and new strings. "
         "Use 1 to 8 disjoint exact anchors, each unique in the original source. Include only changed "
         "regions and enough surrounding text to identify each location. No prose or full-file echo. "
         "The controller applies these edits to this pinned source and runs the registered evaluator. "

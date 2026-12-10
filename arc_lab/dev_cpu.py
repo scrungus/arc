@@ -103,10 +103,43 @@ def setup(lab, jobs):
     raise ValueError("controller attachment unavailable; see dev-status")
 
 
+def archive_check(run, name, pod):
+    """Read only the fixed controller's bounded output before its exact Job is deleted."""
+    log = {"operation":run.name, "status":"unavailable"}
+    try:
+        if not pod:
+            return
+        job = json.loads(command("get", "job", name, "-o", "json"))
+        live = json.loads(command("get", "pod", pod, "-o", "json"))
+        uid = job["metadata"]["uid"]
+        owners = live["metadata"]["ownerReferences"]
+        if not any(r.get("kind")=="Job" and r.get("name")==name and r.get("uid")==uid and r.get("controller") is True for r in owners):
+            return
+        raw = command("logs", pod, "-c", "check", "--limit-bytes=1024")
+        log.update(status="unrecognized output omitted", job_uid=uid, pod_uid=live["metadata"]["uid"])
+        if raw.splitlines()[-1:] in (["RuntimeError: child failed"], ["RuntimeError: child deadline"],
+                                     ["RuntimeError: unverified child"], ["RuntimeError: invalid observation"]):
+            log.update(status="partial", diagnostic=raw.splitlines()[-1])
+        else:
+            result = json.loads(raw)
+            if isinstance(result,dict) and type(result.get("sum_squares")) is int and result["sum_squares"] == 5559680:
+                log.update(status="captured", diagnostic="integer-squares stdout: 5559680")
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError):
+        pass
+    finally:
+        path = run / "check-log.json"
+        try:
+            with path.open("x") as stream:
+                json.dump(log, stream)
+        except FileExistsError:
+            pass
+
+
 def bridge(run, name):
     # Operator process with a fixed pod and fixed stream; no caller-controlled
     # command, target, Kubernetes API forwarding, or inherited client input.
     proc = None
+    pod = None
     try:
         deadline = time.monotonic() + 320
         while time.monotonic() < deadline:
@@ -151,6 +184,11 @@ def bridge(run, name):
                 raw = command("logs", pod, "-c", "check", "--limit-bytes=1024")
                 evidence = json.loads(raw)
                 tmp = run / "observed.tmp"
+                if (set(evidence) != {"sum_squares","uid","child"}
+                        or type(evidence["sum_squares"]) is not int
+                        or not re.fullmatch(r"arc-cpu-[a-z0-9]{1,16}", evidence["child"])
+                        or not re.fullmatch(r"[a-f0-9-]{36}", evidence["uid"])):
+                    raise ValueError("invalid controller observation")
                 tmp.write_text(json.dumps(evidence))
                 tmp.replace(run / "observed")
                 break
@@ -161,14 +199,11 @@ def bridge(run, name):
         if proc and proc.poll() is None:
             proc.terminate()
         try:
-            command(
-                "delete",
-                "job",
-                name,
-                "--cascade=background",
-                "--wait=false",
-                "--ignore-not-found",
-            )
+            try:
+                archive_check(run, name, pod)
+            finally:
+                command("delete", "job", name, "--cascade=background", "--wait=false",
+                        "--ignore-not-found")
         finally:
             (run / "closed").touch()
 

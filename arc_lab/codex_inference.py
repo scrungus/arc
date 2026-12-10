@@ -2,7 +2,7 @@
 
 import json
 import subprocess
-from . import launcher, source_edits
+from . import launcher, source_edits, worker_result
 from .bounded_loop import digest, encode
 from .inference import Capabilities, Failure, Result, Usage
 from .role_profiles import cli_args
@@ -72,6 +72,8 @@ class Codex:
                 ),
             )
         except subprocess.TimeoutExpired as exc:
+            if archive := getattr(record_launch, "archive", None):
+                archive(dict(worker_result.project(exc.stdout or b""), status="partial"))
             try:
                 observed = usage(planner_events(exc.stdout or b""))
             except (ValueError, UnicodeDecodeError):
@@ -79,6 +81,8 @@ class Codex:
             raise Failure("deadline", observed) from exc
         except OSError as exc:
             raise Failure("transport_failure") from exc
+        if archive := getattr(record_launch, "archive", None):
+            archive(dict(worker_result.project(proc.stdout), exit_code=proc.returncode))
         try:
             events = planner_events(proc.stdout)
             observed = usage(events, successful_exit=proc.returncode == 0)
@@ -99,7 +103,10 @@ class Codex:
                 raise source_edits.Rejected("envelope_size")
             value = json.loads(message)
             if edits:
-                value = source_edits.apply(context, value)
+                if isinstance(value, dict) and set(value) == {"result"}:
+                    value = value["result"]
+                if worker_result.reason(value) is None:
+                    value = source_edits.apply(context, value)
         except source_edits.Rejected as exc:
             raise Failure("invalid_output", observed, output_sha=digest(proc.stdout), subtype=str(exc)) from None
         except json.JSONDecodeError:
