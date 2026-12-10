@@ -179,6 +179,10 @@ def perform(path, op, packet, role, invoke, seeds=None):
         charge.profile_slot = db.execute(
             "SELECT slot FROM async_profile_slots WHERE id=?", (op,)).fetchone()[0]
         charge.launch_phase = lambda name, code: launcher.phase(db, op, name, code)
+        from arc_lab import worker_result
+        if role["role"] == "worker":
+            worker_result.start(db, op)
+            charge.launch_phase.archive = lambda data: worker_result.capture(db, op, data)
         if seeds:
             charge.launch_phase.tree_seed, charge.launch_phase.vendor_seed = seeds
             charge.launch_phase.cargo_feedback = "worker_check" in packet
@@ -190,6 +194,10 @@ def perform(path, op, packet, role, invoke, seeds=None):
                 raise ValueError("oversized response")
             value = dict(answer=answer, receipt=receipt)
             phase = "answered"
+            if role["role"] == "worker" and worker_result.reason(answer) is not None:
+                phase = "declined"
+                value = dict(archive_ref=op,
+                             output_sha=receipt["output_sha"])
         except Exception as exc:
             known = db.execute(
                 "SELECT input_total FROM codex_attempts WHERE operation=?", (op,)
@@ -200,9 +208,11 @@ def perform(path, op, packet, role, invoke, seeds=None):
             if role["role"] == "worker" and phase != "answered":
                 db.execute(
                     "INSERT INTO async_events(job,state,detail) VALUES(?,?,?)",
-                    (op, phase, json.dumps(value)),
+                    (op, phase, json.dumps(dict(value, archive_ref=op))),
                 )
-            if phase == "answered":
+            if phase == "declined":
+                db.execute("UPDATE worker_archives SET result_reason=? WHERE operation=?", (answer["reason"], op))
+            if phase in ("answered", "declined"):
                 db.execute(
                     "INSERT INTO async_receipts VALUES(?,?)", (op, json.dumps(receipt))
                 )
@@ -239,6 +249,7 @@ def grade(path, op, state, spec, answer, progression=None):
                 }
         except Exception as exc:
             phase, result = "failed", dict(reason=type(exc).__name__)
+        result["archive_ref"] = op
         result["task_sha256"] = digest(encode(spec))
         result["evaluator"] = spec.get("evaluator")
         with db:
@@ -606,6 +617,10 @@ def run(
                     else 0,
                 )
                 if op:
+                    from arc_lab.worker_result import deliver
+                    messages = deliver(db, op)
+                    if messages:
+                        wire = dict(wire, worker_results_as_untrusted_evidence=messages)
                     perform(path, op, wire, roles["mastermind"], invoke)
                     continue
                 if not active:

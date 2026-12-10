@@ -6,7 +6,7 @@ import signal
 import subprocess
 from uuid import UUID
 
-from . import launcher, snapshot_artifact, source_edits
+from . import launcher, snapshot_artifact, source_edits, worker_result
 from .bounded_loop import digest, encode
 from .codex_inference import planner_events, usage
 from .inference import Failure, Result, Usage
@@ -42,7 +42,19 @@ def record_exit(root, output, code):
         early = int((output.parent / "patch-error-count").read_text())
     except (OSError, ValueError):
         early = None
+    messages = [e["item"].get("text") for e in events if isinstance(e, dict)
+                and e.get("type") == "item.completed" and isinstance(e.get("item"), dict)
+                and e["item"].get("type") == "agent_message"]
+    final = None
+    if messages and isinstance(messages[-1], str):
+        try:
+            final = worker_result.reason(json.loads(messages[-1]))
+        except json.JSONDecodeError:
+            pass  # Ordinary patch completion message.
+        except source_edits.Rejected:
+            final = ""
     checkpoint(root / "exit.json", dict(code=code, receipt=receipt.receipt_id,
+               transcript=worker_result.project(raw), worker_reason=final,
                tool_observations=summarize(events, early),
                counters=receipt.counters, output_sha=digest(raw)))
 
@@ -59,6 +71,10 @@ def outcome(root, context, clean):
         raise Failure("invalid_output", observed, output_sha=info["output_sha"], subtype="compile_check_failed")
     try:
         data = (root / "artifact").read_bytes()
+        if info.get("worker_reason") is not None:
+            if not info["worker_reason"] or data != context["source"].encode():
+                raise source_edits.Rejected("wrong_fields")
+            return Result({"reason": info["worker_reason"]}, observed, info["output_sha"])
         value = snapshot_artifact.candidate(context["path"], context["source"].encode(),
                                             context["base_sha256"], data)
     except (FileNotFoundError, source_edits.Rejected) as exc:
@@ -88,7 +104,7 @@ def execute(request, record, route):
     packet = dict(context)
     del packet["source"]
     packet["instructions"] = (f"Use apply_patch to edit snapshot/{context['path']}. "
-        "Give a short completion message. " + context["instructions"].split(").", 1)[1])
+        "For a patch give a short completion message. If unable to patch, leave the tree unchanged and return only JSON with one nonempty reason string (4096 UTF-8 bytes maximum). " + context["instructions"].split(").", 1)[1])
     # Shell access is disabled. Include the registered source for anchor selection.
     packet["registered_source"] = context["source"]
     args = [launcher.WRAPPER, *route, "--snapshot-v1", operation,
@@ -110,11 +126,33 @@ def execute(request, record, route):
             pass
         proc.wait()
         try:
-            result = subprocess.run([launcher.WRAPPER, "snapshot-clean", operation],
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL, timeout=45)
-            clean = result.returncode == 0
-        except (OSError, subprocess.TimeoutExpired):
-            clean = False
+            archive = getattr(record, "archive", None)
+            if archive:
+                try:
+                    info = json.loads((root / "exit.json").read_bytes())
+                except FileNotFoundError:
+                    try:
+                        with (root / "stage/events").open("rb") as stream:
+                            partial = worker_result.project(stream.read(1024 * 1024))
+                    except FileNotFoundError:
+                        pass
+                    else:
+                        archive(dict(partial, status="partial"))
+                else:
+                    if "transcript" in info:
+                        archive(dict(info["transcript"], exit_code=info["code"],
+                                     observations=info["tool_observations"]))
+        finally:
+            clean = cleanup(operation)
     record("wrapper_exited", proc.returncode)
     return outcome(root, context, clean)
+
+
+def cleanup(operation):
+    try:
+        result = subprocess.run([launcher.WRAPPER, "snapshot-clean", operation],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, timeout=45)
+        return result.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False

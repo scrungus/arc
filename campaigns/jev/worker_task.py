@@ -4,7 +4,7 @@ import ast
 import itertools
 import json
 from uuid import uuid4
-from arc_lab import token_usage
+from arc_lab import token_usage, worker_result
 
 TASK = {
     "task": "Author a Python tuple expression for sorting (score, doc_id) by descending score then ascending numeric doc_id. Return only JSON with one string field expression. Use only the names score and doc_id, unary minus, and a two-element tuple."
@@ -73,6 +73,8 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
         packet = product_worker.packet(prediction)
     else:
         packet = TASK if task == "rank-key" else shortlist_patch.packet()
+    if spec is not None or task == "jev-cli-arity":
+        packet = dict(packet, alternative_result="If unable to patch, return only a JSON object with reason, a nonempty arbitrary explanation up to 4096 UTF-8 bytes.")
     if (state / "loop.db").exists():
         raise ValueError("worker requires a separate state directory")
     # Persist an exclusive admission marker before any provider action.
@@ -122,6 +124,8 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
             record({"state": "budget exhausted"})
             return {"state": "budget exhausted"}
 
+        worker_result.start(db, operation)
+
         def account(receipt):
             return token_usage.observe(
                 db, operation, receipt.get("thread"), receipt.get("usage")
@@ -131,6 +135,8 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
         if launch_check:
             from arc_lab.launcher import phase
             account.launch_phase = lambda name, code: phase(db, operation, name, code)
+        if launch_check:
+            account.launch_phase.archive = lambda transcript: worker_result.capture(db, operation, transcript)
         if accepted is not None:
             account.launch_phase.tree_seed = seed
             account.launch_phase.vendor_seed = dependencies
@@ -141,6 +147,20 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
             if not account(receipt):
                 raise ValueError("unknown worker usage")
             if spec or task == "jev-cli-arity":
+                try:
+                    explanation = worker_result.reason(answer)
+                except worker_result.source_edits.Rejected as exc:
+                    from arc_lab.inference import Failure, Usage
+                    raise Failure("invalid_output", Usage(receipt["thread"], receipt["usage"]),
+                                  output_sha=receipt["output_sha"], subtype=str(exc)) from None
+                if explanation is not None:
+                    result = dict(state="worker returned reason", operation=operation,
+                                  archive_ref=operation, output_sha=receipt["output_sha"])
+                    record(result)
+                    with db:
+                        db.execute("UPDATE worker_archives SET result_reason=? WHERE operation=?",
+                                   (explanation, operation))
+                    return result
                 try:
                     if spec and "repair" in spec:
                         answer = candidate_repair.grade_answer(answer, spec["repair"])
@@ -183,7 +203,7 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
                 record({"state": "failed", "reason": type(exc).__name__})
             raise
         result = dict(
-            state="completed", artifact=artifact, operation=operation, **profile
+            state="completed", artifact=artifact, operation=operation, archive_ref=operation, **profile
         )
         record(result)
         return result

@@ -271,3 +271,24 @@ Each admitted model call can include multiple provider requests. Token
 accounting settles on the attributable CLI receipt. A campaign ceiling or
 role allowance can deny another admission, but a call already in flight can
 overshoot its remaining allowance, including in soft mode.
+
+### Inspecting worker results
+
+A registered source worker can submit a scoped patch or return a JSON reason string
+(up to 4,096 UTF-8 bytes, with whitespace and line breaks preserved). A reason
+goes to an admitted mastermind turn as untrusted evidence. It skips grading.
+An empty or contradictory response is a protocol error. The released rank-key
+expression task retains its legacy expression contract.
+
+Use the operation or archive reference to inspect the local worker lifecycle log:
+
+```sh
+python -m arc_lab.worker_result /path/to/campaign.sqlite3 OPERATION_UUID
+```
+
+The campaign database retains up to 256 ordered CLI lifecycle records including
+edit status, check calls and available exit codes. Arguments, command output,
+provider messages and authentication data are excluded. A partial capture or
+missing stream is marked explicitly. Historical operations have no backfilled
+transcript. A mastermind dispatch claimed before a crash may have uncertain
+delivery and is never automatically resent.

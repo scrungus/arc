@@ -147,6 +147,10 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
         if not token_usage.reserve(usage_db, operation, token_limit, profile=profile,task_id=closing_task,closing=bool(closing_task)):
             state = "token limit reached"
             break
+        from .worker_result import deliver
+        worker_messages = deliver(usage_db, operation)
+        if worker_messages:
+            packet = dict(packet, worker_results_as_untrusted_evidence=worker_messages)
         record("planner_reserved", dict(turn=turn + 1, operation=operation,
                                         input_sha256=digest(encode(packet))))
         calls += 1
@@ -236,7 +240,7 @@ def run(db, commission, menu, planner, dispatch, *, max_trials=2, max_calls=2,
             record("worker_failed", dict(task_id=task_id or operation, worker=exc.audit[0],
                                          output_sha=exc.audit[1], journal_sha=exc.audit[2], reason=exc.audit[3]))
             failed_worker = dict(task=task_id or operation, choice=key, worker=exc.audit[0],
-                                 journal_sha256=exc.audit[2],reason=exc.audit[3])
+                                 journal_sha256=exc.audit[2],reason=exc.audit[3],archive_ref=exc.audit[0])
             state = "worker artifact rejected"
             break
         except DispatchBlocked as exc:

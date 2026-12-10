@@ -667,10 +667,13 @@ def main():
                                  if name in catalog and "repair" in catalog[name] else {}))
             if result["state"] == "budget exhausted":
                 raise DispatchBlocked("token limit reached")
+            if result["state"] == "worker returned reason":
+                return result, dict(verdict="worker returned reason", archive_ref=result["operation"],
+                                    output_sha=result["output_sha"])
             artifact = result["artifact"]
             # Only evaluator-controlled metadata enters the mastermind packet.
             return result, dict(verdict=artifact.get("verdict", "passed"), **{k: artifact[k] for k in ("patch_sha256", "evaluator_sha256", "snapshot_sha256", "catalog_sha256", "task_sha256", "base", "parent", "candidate", "receipt", "progression") if k in artifact}, evaluator=artifact["evaluator"],
-                                cases=artifact["cases"], operation=result["operation"],
+                                cases=artifact["cases"], operation=result["operation"], archive_ref=result["operation"],
                                 artifact_sha256=digest(encode(artifact)))
 
         if async_config:
