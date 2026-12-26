@@ -34,6 +34,14 @@ def bundle(*items):
 
 
 class Contract(unittest.TestCase):
+    def test_installation_selectors(self):
+        from arc_lab.controller.mcp import registry
+        schema = turn_output.schema("mastermind")
+        for tools in ([], ["go@1"], ["pip-example@2.1"]):
+            registry.validate(schema, bundle(assignment(environment_requirements=tools)))
+        with self.assertRaises(ValueError):
+            registry.validate(schema, bundle(assignment(environment_requirements=["Python 3.11+", "Standard library only"])))
+
     def test_invalid_final_preserves_receipt(self):
         for raw in (
             "{}",

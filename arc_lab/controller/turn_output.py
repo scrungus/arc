@@ -57,7 +57,11 @@ def schema(role):
         replicates=optional(r.ID),
         experiment=optional(experiment),
         combine=r.IDS,
-        environment_requirements=r.REQUIREMENTS,
+        environment_requirements=dict(
+            r.REQUIREMENTS,
+            description="Leave empty unless requesting installation of an approved tool. Put execution constraints in body.",
+            items=dict(r.REQUIREMENTS["items"], pattern="^[a-z][a-z0-9_-]{0,47}@[a-zA-Z0-9._+-]{1,80}$"),
+        ),
         early_escalations=r.WAKE["properties"]["early_escalations"],
     )
     return obj(

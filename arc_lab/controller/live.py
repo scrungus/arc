@@ -364,7 +364,9 @@ together in your final decision. Use sources for current campaign node IDs only.
 Omit routine discovery, confirmation and briefing writes. Do not mix a bundle
 with investigations.create or a goal change. Use assess with no assignments
 after a strategic action or when no work is appropriate. Wait only for pending
-work. Use null or empty arrays for inapplicable fields. Cite any overlapping
+work. Use null or empty arrays for inapplicable fields. Leave environment_requirements
+empty unless installing a missing tool confirmed by environment.search (exact tool@version).
+Put runtime constraints in body. Cite any overlapping
 work you considered and explain deliberate replication in rationale. For parallel assignments
 sharing targets, justify each later alternative in alternative. Otherwise use null."""
         else:

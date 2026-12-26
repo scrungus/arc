@@ -2,6 +2,7 @@
 
 import copy
 import hashlib
+import re
 import json
 import sys
 
@@ -871,6 +872,7 @@ def validate(schema, value):
         or "\x00" in value
         or len(value) > schema["maxLength"]
         or ("enum" in schema and value not in schema["enum"])
+        or ("pattern" in schema and not re.fullmatch(schema["pattern"], value))
     ):
         raise ValueError("invalid text")
     else:
