@@ -24,6 +24,9 @@ SENSITIVE = re.compile(
     re.I,
 )
 MAX_TEXT = 192000
+# Paged browsing is separate from prompt assembly and editable workspaces.
+MAX_BROWSE_TEXT = 2 << 20
+MAX_CACHE_BYTES = 8 << 20
 _LOCK = threading.Lock()
 _ACTIVE = {}
 
@@ -40,9 +43,9 @@ def eligible(path):
     )
 
 
-def safe(text):
+def safe(text, limit=MAX_TEXT):
     return (
-        len(text.encode()) <= MAX_TEXT
+        len(text.encode()) <= limit
         and "\x00" not in text
         and not SENSITIVE.search(text)
     )
@@ -139,6 +142,7 @@ class View:
     def __init__(self, pin, files, commits, repo=None):
         self.pin, self.files, self.commits, self.repo = pin, files, commits, repo
         self.cache = {}
+        self.cache_bytes = 0
         self.lock = threading.Lock()
 
     def texts(self, paths):
@@ -155,18 +159,33 @@ class View:
                     if not transient(exc) or time.monotonic() + 2 >= self.repo.deadline:
                         raise
                     fetch_blobs(self.repo, ids)
-                for p in missing:
-                    oid = self.files[p]
-                    text = None
-                    if int(self.repo.git("cat-file", "-s", oid)) <= MAX_TEXT:
-                        try:
-                            text = self.repo.git("cat-file", "blob", oid).decode()
-                        except UnicodeError:
-                            pass
-                    self.cache[p] = text if text is not None and safe(text) else None
         for p in paths:
-            text = self.cache[p] if self.repo else self.files[p]
-            if text is not None and safe(text):
+            if not self.repo:
+                text = self.files[p]
+                if safe(text, MAX_BROWSE_TEXT):
+                    yield p, text
+                continue
+            if p not in self.cache:
+                # Validate the entire blob before returning even its first page.
+                # A credential later in the file must block every offset.
+                oid = self.files[p]
+                size = int(self.repo.git("cat-file", "-s", oid))
+                text = None
+                if size <= MAX_BROWSE_TEXT:
+                    try:
+                        raw = self.repo.git("cat-file", "blob", oid).decode()
+                        if safe(raw, MAX_BROWSE_TEXT):
+                            text = raw
+                    except UnicodeError:
+                        pass
+                cost = size if text is not None else 0
+                while self.cache_bytes + cost > MAX_CACHE_BYTES:
+                    _, previous = self.cache.pop(next(iter(self.cache)))
+                    self.cache_bytes -= previous
+                self.cache[p] = (text, cost)
+                self.cache_bytes += cost
+            text, _ = self.cache[p]
+            if text is not None:
                 yield p, text
 
     def query(self, name, a):
