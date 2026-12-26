@@ -11,10 +11,16 @@ def aggregate(trials):
     """Count failed attempts against each arm and include B failures in B+C."""
     groups = defaultdict(list)
     seen = set()
+    owners = {}
     for trial in trials:
         key = trial["pair"], trial["arm"], trial["stage"]
         if key in seen or trial["stage"] not in ("A", "B", "C"):
             raise ValueError("Expected one row per arm, pair and stage")
+        if type(trial["passed"]) is not bool or not trial["usage"]:
+            raise ValueError("Each trial requires a verdict and metered usage")
+        for turn in trial["usage"]:
+            if owners.setdefault(turn["key"], key) != key:
+                raise ValueError("Invocation attributed to multiple trials")
         seen.add(key)
         groups[key[1:]].append(trial)
     if any(stage == "C" and (arm, "B") not in groups for arm, stage in groups):

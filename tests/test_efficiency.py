@@ -7,6 +7,13 @@ from runner.efficiency import grader, metrics, report, trial, workloads
 
 
 class Efficiency(unittest.TestCase):
+    def test_sparse_keys_preserve_workload_and_misses(self):
+        rows, ops = grader.inputs("A", "miss", 17, 1009)
+        self.assertEqual(rows[1], (1002, 16))
+        self.assertTrue(all((k + 7) % 1009 == 1 for _, k, _ in ops))
+        with self.assertRaises(ValueError):
+            grader.inputs("A", "miss", 17, 1)
+
     def test_controls(self):
         for source, expected in [
             (workloads.BROKEN, False),
@@ -63,6 +70,8 @@ class Efficiency(unittest.TestCase):
             with patch.object(trial.grade_linux, "grade") as run:
                 with self.assertRaises(ValueError):
                     trial.evaluate(tree, "C", 23, "img", 3, prior)
+                with self.assertRaises(ValueError):
+                    trial.evaluate(tree, "C", 19, "img", 3, prior, stride=1009)
                 (tree / "README.md").write_text("changed")
                 with self.assertRaises(ValueError):
                     trial.evaluate(tree, "C", 19, "img", 3, prior)
@@ -108,6 +117,9 @@ class Efficiency(unittest.TestCase):
                 "usage": [usage],
             }
 
+        reused = row(1, "A", True)
+        with self.assertRaises(ValueError):
+            report.aggregate([reused, dict(reused, pair=2)])
         b = row(1, "B", True)
         rejected = row(2, "B", False)
         c = row(1, "C", True)

@@ -12,16 +12,18 @@ READS = ("uniform", "miss", "repeat", "skew")
 MIXED = {"light": (95, 99), "balanced": (60, 85), "heavy": (30, 70)}
 
 
-def inputs(stage, kind, seed):
+def inputs(stage, kind, seed, stride=3):
+    if stride < 2:
+        raise ValueError("Key stride must leave space for misses")
     rng = random.Random(seed)
     size = 30_000 if stage == "A" else 1_000_000
-    rows = [(3 * i - 7, i ^ seed) for i in range(size)]
+    rows = [(stride * i - 7, i ^ seed) for i in range(size)]
     ops = []
     for n in range(12_000 if kind in MIXED else 100_000):
         k = rng.randrange(size)
         if kind == "repeat" or (kind == "skew" and rng.random() < 0.85):
             k %= 256
-        key = 3 * k - 7
+        key = stride * k - 7
         if kind == "miss" or rng.random() < 0.15:
             key += 1
         read, put = MIXED.get(kind, (100, 100))
@@ -84,7 +86,7 @@ def measure(cls, rows, ops):
     return elapsed, hashlib.sha256(json.dumps(results).encode()).hexdigest()
 
 
-def trial(cls, stage, seed, repeats):
+def trial(cls, stage, seed, repeats, stride=3):
     if stage not in ("A", "B", "C") or repeats < 1:
         raise ValueError("Choose A, B or C and positive repetitions")
     if not correctness(cls, seed, stage == "C"):
@@ -94,14 +96,14 @@ def trial(cls, stage, seed, repeats):
     if stage == "C":
         kinds += tuple(MIXED)
     for kind in kinds:
-        rows, ops = inputs(stage, kind, seed)
+        rows, ops = inputs(stage, kind, seed, stride)
         times = []
         previous = None
         for _ in range(repeats):
             elapsed, digest = measure(cls, rows, ops)
             times.append(elapsed)
             if len(rows) != (30_000 if stage == "A" else 1_000_000) or any(
-                k != 3 * i - 7 or v != i ^ seed for i, (k, v) in enumerate(rows)
+                k != stride * i - 7 or v != i ^ seed for i, (k, v) in enumerate(rows)
             ):
                 return {"correct": False}
             if len(times) > 1 and digest != previous:
@@ -171,6 +173,12 @@ if __name__ == "__main__":
     namespace = runpy.run_path("/input/index.py")
     print(
         json.dumps(
-            trial(namespace["Index"], sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
+            trial(
+                namespace["Index"],
+                sys.argv[1],
+                int(sys.argv[2]),
+                int(sys.argv[3]),
+                int(sys.argv[5]),
+            )
         )
     )

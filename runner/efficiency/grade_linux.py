@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 
-def grade(source, stage, seed, repeats, image, cpu):
+def grade(source, stage, seed, repeats, image, cpu, stride=3):
     with tempfile.TemporaryDirectory() as root:
         path = Path(root) / "index.py"
         path.write_text(source)
@@ -40,6 +40,7 @@ def grade(source, stage, seed, repeats, image, cpu):
             str(seed),
             str(repeats),
             str(cpu),
+            str(stride),
         ]
         with (
             Path(__file__).with_name("grader.py").open() as script,

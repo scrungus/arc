@@ -27,7 +27,7 @@ def prepare(path, stage, previous=None):
     return workloads.goal(stage)
 
 
-def evaluate(path, stage, seed, image, cpu, previous=None, repeats=5):
+def evaluate(path, stage, seed, image, cpu, previous=None, repeats=5, stride=3):
     # The CLI is run outside the grading container. Never import candidate code.
     source = path / "index.py"
     if source.is_symlink() or not source.is_file() or source.stat().st_size > 65536:
@@ -41,6 +41,7 @@ def evaluate(path, stage, seed, image, cpu, previous=None, repeats=5):
         and previous["image"] == image
         and previous["cpu"] == cpu
         and previous["repeats"] == repeats
+        and previous.get("stride", 3) == stride
     ):
         raise ValueError("C must reuse B's measurement settings")
     for file in ("test_index.py", "README.md"):
@@ -51,7 +52,7 @@ def evaluate(path, stage, seed, image, cpu, previous=None, repeats=5):
             raise ValueError("Modified fixture")
 
     def run(code):
-        return grade_linux.grade(code, stage, seed, repeats, image, cpu)
+        return grade_linux.grade(code, stage, seed, repeats, image, cpu, stride)
 
     reference = run(workloads.MUTABLE if stage == "C" else workloads.BASE)
     candidate = run(text)
@@ -61,6 +62,7 @@ def evaluate(path, stage, seed, image, cpu, previous=None, repeats=5):
     return {
         "stage": stage,
         "seed": seed,
+        "stride": stride,
         "image": image,
         "cpu": cpu,
         "repeats": repeats,
@@ -78,6 +80,7 @@ def main():
     parser.add_argument("path", type=Path)
     parser.add_argument("--prior", type=Path)
     parser.add_argument("--seed", type=int)
+    parser.add_argument("--stride", type=int, choices=(3, 1009), default=3)
     parser.add_argument("--cpu", type=int)
     parser.add_argument("--image")
     args = parser.parse_args()
@@ -88,7 +91,13 @@ def main():
         if args.seed is None or args.cpu is None or not args.image:
             parser.error("grade requires --seed, --cpu and --image")
         result = evaluate(
-            args.path, args.stage, args.seed, args.image, args.cpu, previous
+            args.path,
+            args.stage,
+            args.seed,
+            args.image,
+            args.cpu,
+            previous,
+            stride=args.stride,
         )
         print(json.dumps(result))
 
