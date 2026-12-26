@@ -1403,6 +1403,17 @@ class Mounted(unittest.TestCase):
             state = req["packet"]["agenda"]
             seen.append(state["focus"])
             if len(seen) == 1:
+                # A control or an assignment is not evidence for a goal. The
+                # director must be able to correct it within the same turn.
+                control_id = self.db.execute(
+                    "SELECT id FROM arc_node WHERE campaign='demo' AND kind='control' LIMIT 1"
+                ).fetchone()["id"]
+                invalid = call(
+                    "goals.review", revision=state["revision"], outcome="retain",
+                    disposition="await_result", evidence=[control_id],
+                    reason="Waiting for work", request_id="next",
+                )
+                self.assertIn("evidence", invalid["error"])
                 ref = call(
                     "research.record_finding",
                     title="Baseline",

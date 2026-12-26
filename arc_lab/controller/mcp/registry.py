@@ -384,7 +384,7 @@ define(
 )
 define(
     "goals.review",
-    "Review the current goal once per turn. Cite evidence for outcomes. For a new goal give question, criterion, decision, novelty and cost. For needs_direction give a question and options.",
+    "Review a goal at most once per turn. Skip for simple delegation. Cite only evaluations, reports, findings or measurements. For a new goal give question, criterion, decision, novelty and cost. For needs_direction give a question and options.",
     dict(
         revision=ID,
         reason=TEXT,

@@ -143,7 +143,10 @@ def remaining(row):
     return scheduling.balance(row)
 
 
-DIRECTOR = """Direct this campaign. Use evidence, cost, uncertainty, novelty and remaining
+DIRECTOR = """Direct this campaign. Only workers can submit source changes. For a clear, bounded fix,
+delegate one implementation with the necessary checks. Leave diagnosis and testing to
+the worker unless new evidence is needed to decide what to assign. Avoid repeated work.
+Use evidence, cost, uncertainty, novelty and remaining
 resources to choose a strategy. Explore competing hypotheses, branch, consolidate, replicate
 or select a successor goal within scope. Explain priorities in your report. Propose work as investigation
 nodes, highest priority first. Without new proposals existing queued work is eligible.
@@ -173,14 +176,17 @@ Prioritise user direction and prefer a queued next_goal over inventing more work
 Queue useful investigations on the active goal. When a goal is resolved, use goals.review
 to select a distinct next question within the mission. Cite relevant evidence and the
 decision a new result could change. Preserve user constraints and protected checks.
-Use await_result only for outstanding work. If no useful authorised work remains,
+Delegation alone needs no goals.review. For await_result, work must already be in flight.
+Only cite evaluation, report, finding or measurement IDs as review evidence.
+If no useful authorised work remains,
 explain the alternatives explored and ask a specific question via needs_direction.
 Keep findings separate from speculation."""
 WORKER = """Investigate the assigned question using the workspace and available tools.
 Respect expected_output. For integration, inspect retained implementations and resolve
 conflicts against your current workspace. Use research.record_finding with escalation
 only for a permitted blocker or invalidated assumption affecting open work.
-Keep a record of methods, evidence, limitations and negative results. Changes are optional.
+Report methods, evidence, limitations and negative results. Reuse verified findings.
+For routine work, combine related local checks and keep the report concise. Changes are optional.
 Use reviewed paths only. Never change evaluation rules. Propose follow-ups when useful."""
 COORDINATION = """Use supplied evidence first. Call ARC MCP for missing information or actions only.
 Skip searches of known empty sources. Group independent reads when possible.

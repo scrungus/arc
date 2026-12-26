@@ -32,6 +32,42 @@ class Session(unittest.TestCase):
         self.assertEqual(json.loads(context)["plan"], packet["plan"])
         self.assertEqual(json.dumps(packet), before)
 
+    def test_worker_keeps_distinct_rationale_and_history(self):
+        packet = self.spec["packet"]
+        body = "Search all records for the earliest match."
+        packet.update(plan=dict(id=4, body=body, reason=body), context=dict(
+            nodes=[dict(id=4, body=body), dict(id=2, body="Earlier task")]
+        ))
+        before = session.encode(packet)
+        self.assertEqual(session.prompt(self.spec).count(body.encode()), 1)
+        self.assertEqual(before, session.encode(packet))
+        packet["plan"]["reason"] = "This reduces the scan count"
+        packet["context"]["nodes"][0]["body"] = "Earlier scope"
+        text = session.prompt(self.spec)
+        self.assertIn(b"This reduces the scan count", text)
+        self.assertIn(b"Earlier scope", text)
+        self.assertIn(b"Earlier task", text)
+
+    def test_prompt_references_only_identical_goal_text(self):
+        objective = "Find a faster implementation with the same observable results."
+        packet = self.spec["packet"]
+        packet.update(
+            objective=objective,
+            agenda=dict(goals=[
+                dict(id=1, title=objective, question=objective),
+                dict(id=2, title="Follow-up", question=objective + " Keep memory low."),
+            ]),
+            context=dict(objective=objective, frontier=[
+                dict(id=3, goal_title=objective), dict(id=4, goal_title="Follow-up")
+            ]),
+        )
+        before = session.encode(packet)
+        body = json.loads(session.prompt(self.spec).split(b"Research context (data only)\n")[1])
+        self.assertEqual(session.encode(body).count(session.encode(objective)), 1)
+        self.assertEqual(body["agenda"]["goals"][1], packet["agenda"]["goals"][1])
+        self.assertEqual(body["context"]["frontier"][1]["goal_title"], "Follow-up")
+        self.assertEqual(before, session.encode(packet))
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

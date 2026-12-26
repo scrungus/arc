@@ -5,6 +5,9 @@ from psycopg.types.json import Jsonb
 from . import assessment
 
 
+REVIEW_EVIDENCE = ("evaluation", "report", "finding", "measurement")
+
+
 def migrate(db):
     db.execute("""
         ALTER TABLE arc_message ADD COLUMN IF NOT EXISTS suggestion jsonb;
@@ -273,7 +276,7 @@ def review(db, name, op, item):
             and node["status"] != "passed"
         ):
             raise ValueError("failed or incomparable grade")
-        if node["kind"] not in ("evaluation", "report", "finding", "measurement"):
+        if node["kind"] not in REVIEW_EVIDENCE:
             raise ValueError("cite campaign evidence")
     method = assessment.verify(db, name, op, item, nodes)
     if focus and goals[focus]["method"] and outcome in ("achieved", "disproved"):

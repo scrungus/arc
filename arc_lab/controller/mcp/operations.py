@@ -143,6 +143,13 @@ def invoke(db, t, name, args):
         raise ValueError("yield must be the only pending outcome")
     if not agenda.current(db, c, t.get("spec", {})):
         raise ValueError("goal changed")
+    # Reject invalid citations before consuming the one pending review. The
+    # receipt transaction still checks evidence, goal revision and outcome.
+    if name == "goals.review" and any(
+        graph.lookup(db, c, node)["kind"] not in agenda.REVIEW_EVIDENCE
+        for node in set(a.get("evidence", []))
+    ):
+        return {"error": "Cite only evaluation, report, finding or measurement IDs as evidence."}
     outcome, pending = mutate(db, t, name, a)
     db.execute(
         "INSERT INTO arc_mcp_write VALUES (%s,%s,%s,%s,%s)",
