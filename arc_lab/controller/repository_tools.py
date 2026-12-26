@@ -52,7 +52,9 @@ def pin_tree(repo, pin, depth=1):
     if not re.fullmatch("[0-9a-f]{40}", pin):
         raise ValueError("Invalid revision")
     if getattr(repo, "_tool_origin", None) is not True:
-        repo.git("remote", "add", "origin", repo.remote)
+        # A clean upstream fast-forward already set up a partial origin.
+        if repo.partial is not True:
+            repo.git("remote", "add", "origin", repo.remote)
         repo._tool_origin = True
     repo.git(
         "fetch", "--no-tags", f"--depth={depth}", "--filter=blob:none", "origin", pin
