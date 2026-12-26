@@ -69,6 +69,59 @@ class Context(unittest.TestCase):
         )
         self.assertIsNotNone(files.query("repository.list", {})["next_offset"])
 
+    def test_paged_large_file_and_whole_blob_screening(self):
+        tools = context.tools
+        text = "évidence\n" * 35000
+        blobs = {
+            "report.md": text.encode(),
+            "unsafe.md": text.encode() + b"password=secret",
+            "binary.md": text.encode() + b"\x00",
+            "bad.md": text.encode() + b"\xff",
+            "huge.md": b"x" * (tools.MAX_BROWSE_TEXT + 1),
+        }
+        fetched = []
+
+        def git(cmd, mode, oid):
+            self.assertEqual(cmd, "cat-file")
+            if mode == "-s":
+                return str(len(blobs[oid])).encode()
+            fetched.append(oid)
+            return blobs[oid]
+
+        repo = Mock()
+        repo.git.side_effect = git
+        view = tools.View("a" * 40, {p: p for p in blobs}, [], repo)
+        with (
+            patch.object(tools, "fetch_blobs"),
+            patch.object(tools, "MAX_CACHE_BYTES", len(text.encode())),
+        ):
+            offset = 0
+            parts = []
+            while offset is not None:
+                page = view.query(
+                    "repository.read", {"path": "report.md", "offset": offset}
+                )
+                self.assertEqual(page["line"], text.count("\n", 0, offset) + 1)
+                self.assertLessEqual(len(page["text"]), 5000)
+                parts.append(page["text"])
+                offset = page["next_offset"]
+            self.assertEqual("".join(parts), text)
+            self.assertEqual(fetched, ["report.md"])
+            for path in ("unsafe.md", "binary.md", "bad.md", "huge.md"):
+                self.assertIn(
+                    "error", view.query("repository.read", {"path": path, "limit": 1})
+                )
+            self.assertNotIn("huge.md", fetched)
+            self.assertFalse(tools.safe(text))
+            view.files["other.md"] = "report.md"
+            hits = view.query(
+                "repository.search", {"query": "évidence", "content": True}
+            )
+            self.assertEqual(
+                {h["path"] for h in hits["entries"]}, {"report.md", "other.md"}
+            )
+            self.assertEqual(view.cache_bytes, len(text.encode()))
+
     def test_scoped_search_and_draft(self):
         from arc_lab.controller.mcp import registry
 

@@ -219,7 +219,9 @@ Use `repository.list`, `repository.search` and `repository.read` with
 `full=true` to browse eligible text at the operation’s pinned base. This
 works for registered evaluators as well as campaigns with dashboard checks.
 The edit scope still limits which files may change. Protected material and
-credentials remain excluded. Remote reads do not install build tools.
+credentials remain excluded. Paged browsing checks the entire UTF-8 text
+file (up to 2 MiB) before returning a page of at most 5,000 characters.
+Continue with `next_offset`. Remote reads do not install build tools.
 
 ## Onboard a personal GitHub campaign
 
