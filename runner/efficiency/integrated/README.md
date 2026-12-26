@@ -1,8 +1,8 @@
 # ARC 0018 integrated benchmark · 26 December 2026
 
-**Incomplete series.** Four matched A trials and three matched B→C sequences. All 20 matched submissions passed. ARC also passed the fourth B and C. The remaining 238,111 tokens are below the largest observed standalone B→C cost of 257,494. Standalone B and C for pair 23 were not started.
+**All 24 first submissions passed. Standalone Codex used fewer tokens in every pair.** ARC used 3.33× as many raw tokens and 3.58× the weighted credits on B+C. The [historical comparison](../RESULTS.md) was 2.49× and 2.91× respectively. Four pairs cannot isolate the effect of any individual change.
 
-ARC reused both eligible histories on all four follow-ups. On the three matched sequences it used 2.94× as many raw tokens and 3.31× the weighted credits of contemporary standalone Codex. The [historical comparison](../RESULTS.md) was 2.49× and 2.91× respectively. Different samples, timing variation and the missing pair limit the comparison. These results do not isolate any one change.
+Across all tasks ARC's raw spend rose from 3,125,434 to 3,575,635 (+14.4%). Its weighted estimate fell from 139.74 to 135.70 (−2.9%). The main regression was C. All four follow-ups resumed both roles, yet C used 401,415 more tokens in aggregate. The final C worker alone used 552,545. Even excluding that entire pair, the other three B+C sequences averaged 2.94× their matched CLI cost.
 
 ## Cost per verified success
 
@@ -11,9 +11,9 @@ Means include all invocations in each matched trial. B+C counts each sequence on
 | Task | Pairs | CLI tokens | ARC tokens | Raw ratio | Target | Weighted ratio | ARC raw change vs historical | ARC weighted change |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | A | 4 | 116,569 | 228,467 | 1.96× | ≤2.00× | 2.33× | +5.9% | +6.2% |
-| B | 3 | 113,245 | 257,288 | 2.27× | ≤0.80× | 3.12× | +11.9% | +13.3% |
-| C | 3 | 96,115 | 358,614 | 3.73× | ≤0.60× | 3.56× | +6.8% | −26.8% |
-| B+C | 3 | 209,360 | 615,902 | 2.94× | ≤0.75× | 3.31× | +8.9% | −10.2% |
+| B | 4 | 107,358 | 229,421 | 2.14× | ≤0.80× | 3.03× | −0.2% | +6.2% |
+| C | 4 | 92,643 | 436,021 | 4.71× | ≤0.60× | 4.27× | +29.9% | −15.8% |
+| B+C | 4 | 200,000 | 665,442 | 3.33× | ≤0.75× | 3.58× | +17.7% | −6.6% |
 
 ## Where the cost went
 
@@ -22,14 +22,14 @@ Mean per B+C success. Opening misses count uncached input on each invocation's f
 | Arm | Steps | Opening misses | Cached input | Uncached input | Output | Weighted credits | Seconds |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Historical ARC | 32.75 | 49,669 | 494,747 | 63,804 | 7,017 | 24.73 | 247.6 |
-| Integrated ARC | 33.00 | 35,244 | 560,060 | 49,047 | 6,796 | 22.21 | 234.1 |
+| Integrated ARC | 34.50 | 35,106 | 609,049 | 49,249 | 7,144 | 23.08 | 256.0 |
 | Historical CLI | 15.50 | 12,884 | 206,600 | 17,868 | 2,870 | 8.51 | 108.0 |
-| Contemporary CLI | 14.33 | 4,931 | 196,741 | 9,855 | 2,764 | 6.70 | 102.2 |
+| Contemporary CLI | 13.75 | 4,937 | 187,684 | 9,673 | 2,643 | 6.45 | 98.5 |
 
-- ARC C opening misses fell from 27,474 to 11,202. Processing more cached history increased raw consumption. Standalone B+C weighted cost also fell, by 21.2%.
-- Matched B+C used 642,119 Mastermind tokens across 38 steps and 1,205,588 worker tokens across 61 steps. Workers alone consumed 1.92× the entire CLI cost. Focus the next investigation on overlapping repository inspection and local measurement work, and the cost of carrying a long conversation into C.
+- ARC C opening misses fell from 27,474 to 11,120. Processing more cached history increased raw consumption. Standalone B+C weighted cost also fell, by 24.2%.
+- Matched B+C used 795,586 Mastermind tokens across 47 steps and 1,866,180 worker tokens across 91 steps. Workers alone consumed 2.33× the entire CLI cost. Focus the next investigation on overlapping repository inspection and local measurement work, and the cost of carrying a long conversation into C.
 - Across all 12 submitted ARC jobs the bridge logged 19 discovery calls, ten briefing updates, four batches, five overlap checks including one rejected request, and three finding writes. Calls and model steps are different units.
-- Conservative review of the six matched B+C planning decisions identified two standalone schema lookups for briefing updates as administration. That is 0.33 steps, 4,390 tokens and 0.073 weighted credits per decision. The corresponding four A decisions averaged 0.50 steps, 6,540 tokens and 0.121 credits. These are lower bounds. Investigative planner commands count as evidence and settled tool-free final choices as judgement. Ambiguous calls, combined actions and worker steps without sufficient evidence stay mixed. Mixed steps accounted for 58.6% of B+C planner spend. This cannot establish that all briefing or discovery calls were avoidable.
+- Conservative review of the eight matched B+C planning decisions identified two standalone schema lookups for briefing updates as administration. That is 0.25 steps, 3,292 tokens and 0.054 weighted credits per decision. The corresponding four A decisions averaged 0.50 steps, 6,540 tokens and 0.121 credits. These are lower bounds. Investigative planner commands count as evidence and settled tool-free final choices as judgement. Ambiguous calls, combined actions and worker steps without sufficient evidence stay mixed. Mixed steps accounted for 57.0% of B+C planner spend. This cannot establish that all briefing or discovery calls were avoidable.
 
 ## Quality
 
@@ -38,8 +38,8 @@ Median throughput in millions of operations per second includes construction. Pe
 | Task | Read throughput CLI / ARC | Mixed throughput CLI / ARC | Peak KiB CLI / ARC | Mean seconds CLI / ARC |
 | --- | ---: | ---: | ---: | ---: |
 | A | 15.83 / 15.76 | — | 38,444 / 39,304 | 51.5 / 118.5 |
-| B | 2.11 / 2.06 | — | 246,932 / 246,572 | 56.9 / 116.0 |
-| C | 2.07 / 2.01 | 0.323 / 0.307 | 246,472 / 246,724 | 45.4 / 118.0 |
+| B | 2.10 / 2.11 | — | 246,932 / 246,572 | 54.6 / 106.6 |
+| C | 2.08 / 2.05 | 0.324 / 0.316 | 247,216 / 246,876 | 44.0 / 149.4 |
 
 ## Execution and accounting
 
@@ -49,5 +49,5 @@ The local mounted controller adapter used Python 3.12.11, PostgreSQL 16.2, dispo
 
 Supported by [sanitised receipts](results.json) and [the full comparison](comparison.json). Reproduce from the repository root with `python3.12 -m runner.efficiency.comparison < runner/efficiency/integrated/results.json`. Private histories, prompts, sources and account details are excluded.
 
-- Matched spend was 3,855,930 tokens. Setup used 91,900. Unmatched ARC B+C used 814,059 including a 552,545-token final worker. Including that fourth ARC sequence would bring its four-sequence mean to 665,442 tokens.
-- Total spend was 4,761,889 of 5,000,000. All 35 invocations have receipts. No work remains in flight. The shared weekly indicator moved from 15% to 16% during the run. Rounding, shared activity and inconsistent reset timestamps prevent attributing that movement to this benchmark.
+- Matched spend was 4,841,910 tokens. Setup used 91,900. No unpaired spend. The budget guard paused before standalone B+C on pair 23. After authorisation to raise the ceiling, those two turns consumed 171,921 tokens with the same seed and settings. No earlier arm was repeated.
+- Total spend was 4,933,810 of 5,200,000. All 37 invocations have receipts. No work remains in flight. The shared weekly indicator moved from 15% to 16% during the run. Rounding, shared activity and inconsistent reset timestamps prevent attributing that movement to this benchmark.

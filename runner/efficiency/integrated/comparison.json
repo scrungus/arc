@@ -1,5 +1,5 @@
 {
-  "complete": false,
+  "complete": true,
   "historical": {
     "groups": {
       "arc/A": {
@@ -439,20 +439,20 @@
         }
       },
       "arc/B": {
-        "turns": 6,
-        "tokens": 771865,
-        "input_tokens": 762276,
-        "cached_input_tokens": 669238,
-        "output_tokens": 9589,
-        "weighted_credits": 34.88898,
-        "attempts": 3,
-        "passed": 3,
-        "tokens_per_success": 257288.33333333334,
-        "weighted_per_success": 11.62966,
-        "seconds": 348.054,
-        "opening_misses": 72126,
-        "steps": 54,
-        "uncached": 93038,
+        "turns": 8,
+        "tokens": 917683,
+        "input_tokens": 906083,
+        "cached_input_tokens": 785141,
+        "output_tokens": 11600,
+        "weighted_credits": 43.63981,
+        "attempts": 4,
+        "passed": 4,
+        "tokens_per_success": 229420.75,
+        "weighted_per_success": 10.9099525,
+        "seconds": 426.241,
+        "opening_misses": 95944,
+        "steps": 65,
+        "uncached": 120942,
         "quality": [
           {
             "pair": 21,
@@ -469,6 +469,13 @@
             "peak_kib": 246572
           },
           {
+            "pair": 23,
+            "read_ns": 186435650,
+            "mixed_ns": 0,
+            "speedup": 1.8041072509469085,
+            "peak_kib": 246332
+          },
+          {
             "pair": 24,
             "read_ns": 182881832,
             "mixed_ns": 0,
@@ -478,15 +485,15 @@
         ],
         "purpose": {
           "mastermind": {
-            "decisions": 3,
+            "decisions": 4,
             "totals": {
               "evidence": {
-                "turns": 6,
-                "tokens": 74202,
-                "input_tokens": 73824,
-                "cached_input_tokens": 35985,
-                "output_tokens": 378,
-                "weighted_credits": 8.30565
+                "turns": 8,
+                "tokens": 98856,
+                "input_tokens": 98378,
+                "cached_input_tokens": 47977,
+                "output_tokens": 478,
+                "weighted_credits": 11.03797
               },
               "mixed": {
                 "turns": 8,
@@ -505,31 +512,31 @@
                 "weighted_credits": 0.43577
               },
               "judgement": {
-                "turns": 3,
-                "tokens": 42284,
-                "input_tokens": 41144,
-                "cached_input_tokens": 40691,
-                "output_tokens": 1140,
-                "weighted_credits": 1.63751
+                "turns": 4,
+                "tokens": 55401,
+                "input_tokens": 53902,
+                "cached_input_tokens": 53247,
+                "output_tokens": 1499,
+                "weighted_credits": 2.16247
               }
             },
             "admin_per_decision": {
-              "turns": 0.6666666666666666,
-              "tokens": 8779.333333333334,
-              "weighted_credits": 0.14525666666666667
+              "turns": 0.5,
+              "tokens": 6584.5,
+              "weighted_credits": 0.1089425
             },
-            "mixed_share": 0.4298101682735493
+            "mixed_share": 0.37349092473357015
           },
           "worker": {
             "decisions": 0,
             "totals": {
               "mixed": {
-                "turns": 35,
-                "tokens": 521380,
-                "input_tokens": 513919,
-                "cached_input_tokens": 462073,
-                "output_tokens": 7461,
-                "weighted_credits": 22.45093
+                "turns": 43,
+                "tokens": 629427,
+                "input_tokens": 620414,
+                "cached_input_tokens": 553428,
+                "output_tokens": 9013,
+                "weighted_credits": 27.94448
               }
             },
             "admin_per_decision": null,
@@ -538,39 +545,39 @@
         }
       },
       "arc/B+C": {
-        "turns": 12,
-        "tokens": 1847707,
-        "input_tokens": 1827320,
-        "cached_input_tokens": 1680180,
-        "output_tokens": 20387,
-        "weighted_credits": 66.6168,
-        "attempts": 3,
-        "passed": 3,
-        "tokens_per_success": 615902.3333333334,
-        "weighted_per_success": 22.2056,
-        "seconds": 702.186,
-        "opening_misses": 105732,
-        "steps": 99,
-        "uncached": 147140,
+        "turns": 16,
+        "tokens": 2661766,
+        "input_tokens": 2633192,
+        "cached_input_tokens": 2436196,
+        "output_tokens": 28574,
+        "weighted_credits": 92.33516,
+        "attempts": 4,
+        "passed": 4,
+        "tokens_per_success": 665441.5,
+        "weighted_per_success": 23.08379,
+        "seconds": 1023.803,
+        "opening_misses": 140425,
+        "steps": 138,
+        "uncached": 196996,
         "purpose": {
           "mastermind": {
-            "decisions": 6,
+            "decisions": 8,
             "totals": {
               "evidence": {
-                "turns": 9,
-                "tokens": 131708,
-                "input_tokens": 131060,
-                "cached_input_tokens": 77120,
-                "output_tokens": 648,
-                "weighted_credits": 12.2072
+                "turns": 12,
+                "tokens": 174363,
+                "input_tokens": 173527,
+                "cached_input_tokens": 101867,
+                "output_tokens": 836,
+                "weighted_credits": 16.18667
               },
               "mixed": {
-                "turns": 21,
-                "tokens": 375997,
-                "input_tokens": 374341,
-                "cached_input_tokens": 365589,
-                "output_tokens": 1656,
-                "weighted_credits": 7.06229
+                "turns": 25,
+                "tokens": 453375,
+                "input_tokens": 451386,
+                "cached_input_tokens": 440925,
+                "output_tokens": 1989,
+                "weighted_credits": 8.49045
               },
               "administration": {
                 "turns": 2,
@@ -581,31 +588,31 @@
                 "weighted_credits": 0.43577
               },
               "judgement": {
-                "turns": 6,
-                "tokens": 108076,
-                "input_tokens": 105353,
-                "cached_input_tokens": 104284,
-                "output_tokens": 2723,
-                "weighted_credits": 3.97964
+                "turns": 8,
+                "tokens": 141510,
+                "input_tokens": 137929,
+                "cached_input_tokens": 136447,
+                "output_tokens": 3581,
+                "weighted_credits": 5.24187
               }
             },
             "admin_per_decision": {
-              "turns": 0.3333333333333333,
-              "tokens": 4389.666666666667,
-              "weighted_credits": 0.07262833333333334
+              "turns": 0.25,
+              "tokens": 3292.25,
+              "weighted_credits": 0.05447125
             },
-            "mixed_share": 0.5855565712897454
+            "mixed_share": 0.5698629689310772
           },
           "worker": {
             "decisions": 0,
             "totals": {
               "mixed": {
-                "turns": 61,
-                "tokens": 1205588,
-                "input_tokens": 1190296,
-                "cached_input_tokens": 1107470,
-                "output_tokens": 15292,
-                "weighted_credits": 42.9319
+                "turns": 91,
+                "tokens": 1866180,
+                "input_tokens": 1844080,
+                "cached_input_tokens": 1731240,
+                "output_tokens": 22100,
+                "weighted_credits": 61.9804
               }
             },
             "admin_per_decision": null,
@@ -614,20 +621,20 @@
         }
       },
       "arc/C": {
-        "turns": 6,
-        "tokens": 1075842,
-        "input_tokens": 1065044,
-        "cached_input_tokens": 1010942,
-        "output_tokens": 10798,
-        "weighted_credits": 31.72782,
-        "attempts": 3,
-        "passed": 3,
-        "tokens_per_success": 358614.0,
-        "weighted_per_success": 10.575940000000001,
-        "seconds": 354.132,
-        "opening_misses": 33606,
-        "steps": 45,
-        "uncached": 54102,
+        "turns": 8,
+        "tokens": 1744083,
+        "input_tokens": 1727109,
+        "cached_input_tokens": 1651055,
+        "output_tokens": 16974,
+        "weighted_credits": 48.69535,
+        "attempts": 4,
+        "passed": 4,
+        "tokens_per_success": 436020.75,
+        "weighted_per_success": 12.1738375,
+        "seconds": 597.562,
+        "opening_misses": 44481,
+        "steps": 73,
+        "uncached": 76054,
         "quality": [
           {
             "pair": 21,
@@ -644,6 +651,13 @@
             "peak_kib": 246724
           },
           {
+            "pair": 23,
+            "read_ns": 191521298,
+            "mixed_ns": 109182863,
+            "speedup": 5.574838791322041,
+            "peak_kib": 246876
+          },
+          {
             "pair": 24,
             "read_ns": 198985073,
             "mixed_ns": 117329516,
@@ -653,31 +667,31 @@
         ],
         "purpose": {
           "mastermind": {
-            "decisions": 3,
+            "decisions": 4,
             "totals": {
               "evidence": {
-                "turns": 3,
-                "tokens": 57506,
-                "input_tokens": 57236,
-                "cached_input_tokens": 41135,
-                "output_tokens": 270,
-                "weighted_credits": 3.90155
+                "turns": 4,
+                "tokens": 75507,
+                "input_tokens": 75149,
+                "cached_input_tokens": 53890,
+                "output_tokens": 358,
+                "weighted_credits": 5.1487
               },
               "mixed": {
-                "turns": 13,
-                "tokens": 268336,
-                "input_tokens": 267222,
-                "cached_input_tokens": 260817,
-                "output_tokens": 1114,
-                "weighted_credits": 5.00317
+                "turns": 17,
+                "tokens": 345714,
+                "input_tokens": 344267,
+                "cached_input_tokens": 336153,
+                "output_tokens": 1447,
+                "weighted_credits": 6.43133
               },
               "judgement": {
-                "turns": 3,
-                "tokens": 65792,
-                "input_tokens": 64209,
-                "cached_input_tokens": 63593,
-                "output_tokens": 1583,
-                "weighted_credits": 2.34213
+                "turns": 4,
+                "tokens": 86109,
+                "input_tokens": 84027,
+                "cached_input_tokens": 83200,
+                "output_tokens": 2082,
+                "weighted_credits": 3.0794
               }
             },
             "admin_per_decision": {
@@ -685,18 +699,18 @@
               "tokens": 0.0,
               "weighted_credits": 0.0
             },
-            "mixed_share": 0.6851703376111369
+            "mixed_share": 0.6814381172018213
           },
           "worker": {
             "decisions": 0,
             "totals": {
               "mixed": {
-                "turns": 26,
-                "tokens": 684208,
-                "input_tokens": 676377,
-                "cached_input_tokens": 645397,
-                "output_tokens": 7831,
-                "weighted_credits": 20.48097
+                "turns": 48,
+                "tokens": 1236753,
+                "input_tokens": 1223666,
+                "cached_input_tokens": 1177812,
+                "output_tokens": 13087,
+                "weighted_credits": 34.03592
               }
             },
             "admin_per_decision": null,
@@ -751,20 +765,20 @@
         ]
       },
       "cli/B": {
-        "turns": 3,
-        "tokens": 339734,
-        "input_tokens": 335494,
-        "cached_input_tokens": 316583,
-        "output_tokens": 4240,
-        "weighted_credits": 11.18803,
-        "attempts": 3,
-        "passed": 3,
-        "tokens_per_success": 113244.66666666667,
-        "weighted_per_success": 3.729343333333333,
-        "seconds": 170.55,
-        "opening_misses": 10548,
-        "steps": 26,
-        "uncached": 18911,
+        "turns": 4,
+        "tokens": 429430,
+        "input_tokens": 423998,
+        "cached_input_tokens": 399053,
+        "output_tokens": 5432,
+        "weighted_credits": 14.41153,
+        "attempts": 4,
+        "passed": 4,
+        "tokens_per_success": 107357.5,
+        "weighted_per_success": 3.6028825,
+        "seconds": 218.27,
+        "opening_misses": 14058,
+        "steps": 33,
+        "uncached": 24945,
         "quality": [
           {
             "pair": 21,
@@ -781,6 +795,13 @@
             "peak_kib": 246904
           },
           {
+            "pair": 23,
+            "read_ns": 190853999,
+            "mixed_ns": 0,
+            "speedup": 1.729115736264976,
+            "peak_kib": 246736
+          },
+          {
             "pair": 24,
             "read_ns": 208195877,
             "mixed_ns": 0,
@@ -790,36 +811,36 @@
         ]
       },
       "cli/B+C": {
-        "turns": 6,
-        "tokens": 628079,
-        "input_tokens": 619788,
-        "cached_input_tokens": 590222,
-        "output_tokens": 8291,
-        "weighted_credits": 20.10642,
-        "attempts": 3,
-        "passed": 3,
-        "tokens_per_success": 209359.66666666666,
-        "weighted_per_success": 6.70214,
-        "seconds": 306.65,
-        "opening_misses": 14793,
-        "steps": 43,
-        "uncached": 29566
+        "turns": 8,
+        "tokens": 800000,
+        "input_tokens": 789430,
+        "cached_input_tokens": 750737,
+        "output_tokens": 10570,
+        "weighted_credits": 25.81597,
+        "attempts": 4,
+        "passed": 4,
+        "tokens_per_success": 200000.0,
+        "weighted_per_success": 6.4539925,
+        "seconds": 394.1,
+        "opening_misses": 19747,
+        "steps": 55,
+        "uncached": 38693
       },
       "cli/C": {
-        "turns": 3,
-        "tokens": 288345,
-        "input_tokens": 284294,
-        "cached_input_tokens": 273639,
-        "output_tokens": 4051,
-        "weighted_credits": 8.91839,
-        "attempts": 3,
-        "passed": 3,
-        "tokens_per_success": 96115.0,
-        "weighted_per_success": 2.972796666666667,
-        "seconds": 136.1,
-        "opening_misses": 4245,
-        "steps": 17,
-        "uncached": 10655,
+        "turns": 4,
+        "tokens": 370570,
+        "input_tokens": 365432,
+        "cached_input_tokens": 351684,
+        "output_tokens": 5138,
+        "weighted_credits": 11.40444,
+        "attempts": 4,
+        "passed": 4,
+        "tokens_per_success": 92642.5,
+        "weighted_per_success": 2.85111,
+        "seconds": 175.82999999999998,
+        "opening_misses": 5689,
+        "steps": 22,
+        "uncached": 13748,
         "quality": [
           {
             "pair": 21,
@@ -834,6 +855,13 @@
             "mixed_ns": 111505761,
             "speedup": 5.447378543965993,
             "peak_kib": 246472
+          },
+          {
+            "pair": 23,
+            "read_ns": 190828372,
+            "mixed_ns": 110661548,
+            "speedup": 5.54679489030824,
+            "peak_kib": 247216
           },
           {
             "pair": 24,
@@ -851,16 +879,16 @@
         "weighted_per_success": 2.334391015978294
       },
       "B": {
-        "tokens_per_success": 2.271968657832304,
-        "weighted_per_success": 3.1184203117081384
+        "tokens_per_success": 2.1369792515660295,
+        "weighted_per_success": 3.0281177640403203
       },
       "C": {
-        "tokens_per_success": 3.731092961556469,
-        "weighted_per_success": 3.5575726112000035
+        "tokens_per_success": 4.706487303343498,
+        "weighted_per_success": 4.269858932135204
       },
       "B+C": {
-        "tokens_per_success": 2.941838526682153,
-        "weighted_per_success": 3.313210407422107
+        "tokens_per_success": 3.3272075,
+        "weighted_per_success": 3.5766682406277974
       }
     }
   },
@@ -870,32 +898,32 @@
       "weighted_per_success": 0.06170958097247725
     },
     "arc/B": {
-      "tokens_per_success": 0.1191254216031159,
-      "weighted_per_success": 0.13250418554330268
+      "tokens_per_success": -0.002090027783667958,
+      "weighted_per_success": 0.062418580623046394
     },
     "arc/B+C": {
-      "tokens_per_success": 0.08899736386074242,
-      "weighted_per_success": -0.10189949898023554
+      "tokens_per_success": 0.1765892091714838,
+      "weighted_per_success": -0.06638130181418067
     },
     "arc/C": {
-      "tokens_per_success": 0.0683623948734906,
-      "weighted_per_success": -0.26840962237727395
+      "tokens_per_success": 0.2989681738151204,
+      "weighted_per_success": -0.15787510389216453
     },
     "cli/A": {
       "tokens_per_success": 0.1806971120367673,
       "weighted_per_success": 0.0579138221003932
     },
     "cli/B": {
-      "tokens_per_success": -0.029710534526867005,
-      "weighted_per_success": -0.30083060513955007
+      "tokens_per_success": -0.0801522547975898,
+      "weighted_per_success": -0.3245392145145377
     },
     "cli/B+C": {
-      "tokens_per_success": -0.07908094160927226,
-      "weighted_per_success": -0.212360811596928
+      "tokens_per_success": -0.12025169598977736,
+      "weighted_per_success": -0.24152324262705438
     },
     "cli/C": {
-      "tokens_per_success": -0.13116776873324865,
-      "weighted_per_success": -0.06374138010222474
+      "tokens_per_success": -0.16255745736742433,
+      "weighted_per_success": -0.10206562604570601
     }
   },
   "current": {
@@ -1007,20 +1035,20 @@
         }
       },
       "arc/B": {
-        "turns": 6,
-        "tokens": 771865,
-        "input_tokens": 762276,
-        "cached_input_tokens": 669238,
-        "output_tokens": 9589,
-        "weighted_credits": 34.88898,
-        "attempts": 3,
-        "passed": 3,
-        "tokens_per_success": 257288.33333333334,
-        "weighted_per_success": 11.62966,
-        "seconds": 348.054,
-        "opening_misses": 72126,
-        "steps": 54,
-        "uncached": 93038,
+        "turns": 8,
+        "tokens": 917683,
+        "input_tokens": 906083,
+        "cached_input_tokens": 785141,
+        "output_tokens": 11600,
+        "weighted_credits": 43.63981,
+        "attempts": 4,
+        "passed": 4,
+        "tokens_per_success": 229420.75,
+        "weighted_per_success": 10.9099525,
+        "seconds": 426.241,
+        "opening_misses": 95944,
+        "steps": 65,
+        "uncached": 120942,
         "quality": [
           {
             "pair": 21,
@@ -1037,6 +1065,13 @@
             "peak_kib": 246572
           },
           {
+            "pair": 23,
+            "read_ns": 186435650,
+            "mixed_ns": 0,
+            "speedup": 1.8041072509469085,
+            "peak_kib": 246332
+          },
+          {
             "pair": 24,
             "read_ns": 182881832,
             "mixed_ns": 0,
@@ -1046,15 +1081,15 @@
         ],
         "purpose": {
           "mastermind": {
-            "decisions": 3,
+            "decisions": 4,
             "totals": {
               "evidence": {
-                "turns": 6,
-                "tokens": 74202,
-                "input_tokens": 73824,
-                "cached_input_tokens": 35985,
-                "output_tokens": 378,
-                "weighted_credits": 8.30565
+                "turns": 8,
+                "tokens": 98856,
+                "input_tokens": 98378,
+                "cached_input_tokens": 47977,
+                "output_tokens": 478,
+                "weighted_credits": 11.03797
               },
               "mixed": {
                 "turns": 8,
@@ -1073,31 +1108,31 @@
                 "weighted_credits": 0.43577
               },
               "judgement": {
-                "turns": 3,
-                "tokens": 42284,
-                "input_tokens": 41144,
-                "cached_input_tokens": 40691,
-                "output_tokens": 1140,
-                "weighted_credits": 1.63751
+                "turns": 4,
+                "tokens": 55401,
+                "input_tokens": 53902,
+                "cached_input_tokens": 53247,
+                "output_tokens": 1499,
+                "weighted_credits": 2.16247
               }
             },
             "admin_per_decision": {
-              "turns": 0.6666666666666666,
-              "tokens": 8779.333333333334,
-              "weighted_credits": 0.14525666666666667
+              "turns": 0.5,
+              "tokens": 6584.5,
+              "weighted_credits": 0.1089425
             },
-            "mixed_share": 0.4298101682735493
+            "mixed_share": 0.37349092473357015
           },
           "worker": {
             "decisions": 0,
             "totals": {
               "mixed": {
-                "turns": 35,
-                "tokens": 521380,
-                "input_tokens": 513919,
-                "cached_input_tokens": 462073,
-                "output_tokens": 7461,
-                "weighted_credits": 22.45093
+                "turns": 43,
+                "tokens": 629427,
+                "input_tokens": 620414,
+                "cached_input_tokens": 553428,
+                "output_tokens": 9013,
+                "weighted_credits": 27.94448
               }
             },
             "admin_per_decision": null,
@@ -1106,39 +1141,39 @@
         }
       },
       "arc/B+C": {
-        "turns": 12,
-        "tokens": 1847707,
-        "input_tokens": 1827320,
-        "cached_input_tokens": 1680180,
-        "output_tokens": 20387,
-        "weighted_credits": 66.6168,
-        "attempts": 3,
-        "passed": 3,
-        "tokens_per_success": 615902.3333333334,
-        "weighted_per_success": 22.2056,
-        "seconds": 702.186,
-        "opening_misses": 105732,
-        "steps": 99,
-        "uncached": 147140,
+        "turns": 16,
+        "tokens": 2661766,
+        "input_tokens": 2633192,
+        "cached_input_tokens": 2436196,
+        "output_tokens": 28574,
+        "weighted_credits": 92.33516,
+        "attempts": 4,
+        "passed": 4,
+        "tokens_per_success": 665441.5,
+        "weighted_per_success": 23.08379,
+        "seconds": 1023.803,
+        "opening_misses": 140425,
+        "steps": 138,
+        "uncached": 196996,
         "purpose": {
           "mastermind": {
-            "decisions": 6,
+            "decisions": 8,
             "totals": {
               "evidence": {
-                "turns": 9,
-                "tokens": 131708,
-                "input_tokens": 131060,
-                "cached_input_tokens": 77120,
-                "output_tokens": 648,
-                "weighted_credits": 12.2072
+                "turns": 12,
+                "tokens": 174363,
+                "input_tokens": 173527,
+                "cached_input_tokens": 101867,
+                "output_tokens": 836,
+                "weighted_credits": 16.18667
               },
               "mixed": {
-                "turns": 21,
-                "tokens": 375997,
-                "input_tokens": 374341,
-                "cached_input_tokens": 365589,
-                "output_tokens": 1656,
-                "weighted_credits": 7.06229
+                "turns": 25,
+                "tokens": 453375,
+                "input_tokens": 451386,
+                "cached_input_tokens": 440925,
+                "output_tokens": 1989,
+                "weighted_credits": 8.49045
               },
               "administration": {
                 "turns": 2,
@@ -1149,31 +1184,31 @@
                 "weighted_credits": 0.43577
               },
               "judgement": {
-                "turns": 6,
-                "tokens": 108076,
-                "input_tokens": 105353,
-                "cached_input_tokens": 104284,
-                "output_tokens": 2723,
-                "weighted_credits": 3.97964
+                "turns": 8,
+                "tokens": 141510,
+                "input_tokens": 137929,
+                "cached_input_tokens": 136447,
+                "output_tokens": 3581,
+                "weighted_credits": 5.24187
               }
             },
             "admin_per_decision": {
-              "turns": 0.3333333333333333,
-              "tokens": 4389.666666666667,
-              "weighted_credits": 0.07262833333333334
+              "turns": 0.25,
+              "tokens": 3292.25,
+              "weighted_credits": 0.05447125
             },
-            "mixed_share": 0.5855565712897454
+            "mixed_share": 0.5698629689310772
           },
           "worker": {
             "decisions": 0,
             "totals": {
               "mixed": {
-                "turns": 61,
-                "tokens": 1205588,
-                "input_tokens": 1190296,
-                "cached_input_tokens": 1107470,
-                "output_tokens": 15292,
-                "weighted_credits": 42.9319
+                "turns": 91,
+                "tokens": 1866180,
+                "input_tokens": 1844080,
+                "cached_input_tokens": 1731240,
+                "output_tokens": 22100,
+                "weighted_credits": 61.9804
               }
             },
             "admin_per_decision": null,
@@ -1182,20 +1217,20 @@
         }
       },
       "arc/C": {
-        "turns": 6,
-        "tokens": 1075842,
-        "input_tokens": 1065044,
-        "cached_input_tokens": 1010942,
-        "output_tokens": 10798,
-        "weighted_credits": 31.72782,
-        "attempts": 3,
-        "passed": 3,
-        "tokens_per_success": 358614.0,
-        "weighted_per_success": 10.575940000000001,
-        "seconds": 354.132,
-        "opening_misses": 33606,
-        "steps": 45,
-        "uncached": 54102,
+        "turns": 8,
+        "tokens": 1744083,
+        "input_tokens": 1727109,
+        "cached_input_tokens": 1651055,
+        "output_tokens": 16974,
+        "weighted_credits": 48.69535,
+        "attempts": 4,
+        "passed": 4,
+        "tokens_per_success": 436020.75,
+        "weighted_per_success": 12.1738375,
+        "seconds": 597.562,
+        "opening_misses": 44481,
+        "steps": 73,
+        "uncached": 76054,
         "quality": [
           {
             "pair": 21,
@@ -1212,6 +1247,13 @@
             "peak_kib": 246724
           },
           {
+            "pair": 23,
+            "read_ns": 191521298,
+            "mixed_ns": 109182863,
+            "speedup": 5.574838791322041,
+            "peak_kib": 246876
+          },
+          {
             "pair": 24,
             "read_ns": 198985073,
             "mixed_ns": 117329516,
@@ -1221,31 +1263,31 @@
         ],
         "purpose": {
           "mastermind": {
-            "decisions": 3,
+            "decisions": 4,
             "totals": {
               "evidence": {
-                "turns": 3,
-                "tokens": 57506,
-                "input_tokens": 57236,
-                "cached_input_tokens": 41135,
-                "output_tokens": 270,
-                "weighted_credits": 3.90155
+                "turns": 4,
+                "tokens": 75507,
+                "input_tokens": 75149,
+                "cached_input_tokens": 53890,
+                "output_tokens": 358,
+                "weighted_credits": 5.1487
               },
               "mixed": {
-                "turns": 13,
-                "tokens": 268336,
-                "input_tokens": 267222,
-                "cached_input_tokens": 260817,
-                "output_tokens": 1114,
-                "weighted_credits": 5.00317
+                "turns": 17,
+                "tokens": 345714,
+                "input_tokens": 344267,
+                "cached_input_tokens": 336153,
+                "output_tokens": 1447,
+                "weighted_credits": 6.43133
               },
               "judgement": {
-                "turns": 3,
-                "tokens": 65792,
-                "input_tokens": 64209,
-                "cached_input_tokens": 63593,
-                "output_tokens": 1583,
-                "weighted_credits": 2.34213
+                "turns": 4,
+                "tokens": 86109,
+                "input_tokens": 84027,
+                "cached_input_tokens": 83200,
+                "output_tokens": 2082,
+                "weighted_credits": 3.0794
               }
             },
             "admin_per_decision": {
@@ -1253,18 +1295,18 @@
               "tokens": 0.0,
               "weighted_credits": 0.0
             },
-            "mixed_share": 0.6851703376111369
+            "mixed_share": 0.6814381172018213
           },
           "worker": {
             "decisions": 0,
             "totals": {
               "mixed": {
-                "turns": 26,
-                "tokens": 684208,
-                "input_tokens": 676377,
-                "cached_input_tokens": 645397,
-                "output_tokens": 7831,
-                "weighted_credits": 20.48097
+                "turns": 48,
+                "tokens": 1236753,
+                "input_tokens": 1223666,
+                "cached_input_tokens": 1177812,
+                "output_tokens": 13087,
+                "weighted_credits": 34.03592
               }
             },
             "admin_per_decision": null,
@@ -1319,20 +1361,20 @@
         ]
       },
       "cli/B": {
-        "turns": 3,
-        "tokens": 339734,
-        "input_tokens": 335494,
-        "cached_input_tokens": 316583,
-        "output_tokens": 4240,
-        "weighted_credits": 11.18803,
-        "attempts": 3,
-        "passed": 3,
-        "tokens_per_success": 113244.66666666667,
-        "weighted_per_success": 3.729343333333333,
-        "seconds": 170.55,
-        "opening_misses": 10548,
-        "steps": 26,
-        "uncached": 18911,
+        "turns": 4,
+        "tokens": 429430,
+        "input_tokens": 423998,
+        "cached_input_tokens": 399053,
+        "output_tokens": 5432,
+        "weighted_credits": 14.41153,
+        "attempts": 4,
+        "passed": 4,
+        "tokens_per_success": 107357.5,
+        "weighted_per_success": 3.6028825,
+        "seconds": 218.27,
+        "opening_misses": 14058,
+        "steps": 33,
+        "uncached": 24945,
         "quality": [
           {
             "pair": 21,
@@ -1349,6 +1391,13 @@
             "peak_kib": 246904
           },
           {
+            "pair": 23,
+            "read_ns": 190853999,
+            "mixed_ns": 0,
+            "speedup": 1.729115736264976,
+            "peak_kib": 246736
+          },
+          {
             "pair": 24,
             "read_ns": 208195877,
             "mixed_ns": 0,
@@ -1358,36 +1407,36 @@
         ]
       },
       "cli/B+C": {
-        "turns": 6,
-        "tokens": 628079,
-        "input_tokens": 619788,
-        "cached_input_tokens": 590222,
-        "output_tokens": 8291,
-        "weighted_credits": 20.10642,
-        "attempts": 3,
-        "passed": 3,
-        "tokens_per_success": 209359.66666666666,
-        "weighted_per_success": 6.70214,
-        "seconds": 306.65,
-        "opening_misses": 14793,
-        "steps": 43,
-        "uncached": 29566
+        "turns": 8,
+        "tokens": 800000,
+        "input_tokens": 789430,
+        "cached_input_tokens": 750737,
+        "output_tokens": 10570,
+        "weighted_credits": 25.81597,
+        "attempts": 4,
+        "passed": 4,
+        "tokens_per_success": 200000.0,
+        "weighted_per_success": 6.4539925,
+        "seconds": 394.1,
+        "opening_misses": 19747,
+        "steps": 55,
+        "uncached": 38693
       },
       "cli/C": {
-        "turns": 3,
-        "tokens": 288345,
-        "input_tokens": 284294,
-        "cached_input_tokens": 273639,
-        "output_tokens": 4051,
-        "weighted_credits": 8.91839,
-        "attempts": 3,
-        "passed": 3,
-        "tokens_per_success": 96115.0,
-        "weighted_per_success": 2.972796666666667,
-        "seconds": 136.1,
-        "opening_misses": 4245,
-        "steps": 17,
-        "uncached": 10655,
+        "turns": 4,
+        "tokens": 370570,
+        "input_tokens": 365432,
+        "cached_input_tokens": 351684,
+        "output_tokens": 5138,
+        "weighted_credits": 11.40444,
+        "attempts": 4,
+        "passed": 4,
+        "tokens_per_success": 92642.5,
+        "weighted_per_success": 2.85111,
+        "seconds": 175.82999999999998,
+        "opening_misses": 5689,
+        "steps": 22,
+        "uncached": 13748,
         "quality": [
           {
             "pair": 21,
@@ -1402,6 +1451,13 @@
             "mixed_ns": 111505761,
             "speedup": 5.447378543965993,
             "peak_kib": 246472
+          },
+          {
+            "pair": 23,
+            "read_ns": 190828372,
+            "mixed_ns": 110661548,
+            "speedup": 5.54679489030824,
+            "peak_kib": 247216
           },
           {
             "pair": 24,
@@ -1419,23 +1475,23 @@
         "weighted_per_success": 2.334391015978294
       },
       "B": {
-        "tokens_per_success": 2.271968657832304,
-        "weighted_per_success": 3.1184203117081384
+        "tokens_per_success": 2.1369792515660295,
+        "weighted_per_success": 3.0281177640403203
       },
       "C": {
-        "tokens_per_success": 3.731092961556469,
-        "weighted_per_success": 3.5575726112000035
+        "tokens_per_success": 4.706487303343498,
+        "weighted_per_success": 4.269858932135204
       },
       "B+C": {
-        "tokens_per_success": 2.941838526682153,
-        "weighted_per_success": 3.313210407422107
+        "tokens_per_success": 3.3272075,
+        "weighted_per_success": 3.5766682406277974
       }
     }
   },
   "costs": {
-    "trials": 3855930,
+    "trials": 4841910,
     "setup": 91900,
-    "unpaired": 814059
+    "unpaired": 0
   },
-  "total": 4761889
+  "total": 4933810
 }

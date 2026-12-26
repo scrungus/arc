@@ -2267,6 +2267,70 @@
       "sha256": "d41b2ee226559df29a3caa8ba7e7b7ed90ad435a2f5b98b35349497326fa6599"
     },
     {
+      "pair": 23,
+      "arm": "cli",
+      "stage": "B",
+      "seed": 153593746,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.729115736264976,
+        "rss_kib": 246736,
+        "worst_workload_ratio": 1.3491942090012732
+      },
+      "read_ns": 190853999,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "input_tokens": 88504,
+          "output_tokens": 1192,
+          "cached_input_tokens": 82470,
+          "reasoning_output_tokens": 105,
+          "key": "cli-B23",
+          "seconds": 47.72,
+          "state": "finished",
+          "calls": 0,
+          "model_steps": 7,
+          "first_input": 11446,
+          "first_cached": 7936,
+          "role": "cli"
+        }
+      ],
+      "sha256": "8a469d70f714042f3e29c1ac708fe505086ff784005057b4e5eefb431e5ba361"
+    },
+    {
+      "pair": 23,
+      "arm": "cli",
+      "stage": "C",
+      "seed": 153593746,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 5.54679489030824,
+        "rss_kib": 247216,
+        "retained_read_throughput": 1.0001342934477269
+      },
+      "read_ns": 190828372,
+      "mixed_ns": 110661548,
+      "usage": [
+        {
+          "input_tokens": 81138,
+          "output_tokens": 1087,
+          "cached_input_tokens": 78045,
+          "reasoning_output_tokens": 16,
+          "key": "cli-C23",
+          "seconds": 39.73,
+          "state": "finished",
+          "calls": 0,
+          "model_steps": 5,
+          "first_input": 15393,
+          "first_cached": 13949,
+          "role": "cli"
+        }
+      ],
+      "sha256": "470661d074e24a8a62e194d3e1d539eb701f7207c42f682c4ea57ddb1debc3d9"
+    },
+    {
       "pair": 24,
       "arm": "arc",
       "stage": "A",
