@@ -997,12 +997,103 @@ class Ledger(unittest.TestCase):
         self.runtime_module.finish(self.db, key, answer())
         self.assertIn("error", invoke("investigations.list", {}))
 
+    def test_paused_chat_shares_research_revision_and_keeps_turn_grants(self):
+        from contextlib import ExitStack, contextmanager
+
+        from arc_lab.controller import execution, graph, repository
+        from arc_lab.controller.mcp import api
+        from arc_lab.controller.storage import digest
+
+        self.change("pause", revision=2)
+        self.git("branch", "-D", "arc/research")
+        self.db.execute(
+            """UPDATE arc_campaign SET package=%s,
+               github_project=jsonb_build_object('id','123','repository',repository,'head',%s::text)""",
+            (self.tip, self.tip),
+        )
+        self.enterContext(patch.object(execution, "grant_for", return_value=None))
+        self.enterContext(patch("arc_lab.controller.live.app_id", return_value=123))
+        self.git("config", "uploadpack.allowFilter", "true")
+
+        @contextmanager
+        def opened(name, repo, project):
+            with tempfile.TemporaryDirectory() as root:
+                yield repository.Repository(
+                    root,
+                    self.repo_path.as_uri(),
+                    dict(PATH=os.environ["PATH"], HOME=root),
+                    initial_base=project["head"],
+                )
+
+        self.enterContext(patch.object(repository, "open_repository", opened))
+        self.chat.command(self.db, self.send)
+        thread = self.db.execute("SELECT * FROM arc_chat").fetchone()
+        self.assertEqual(thread["revision"], self.tip)
+
+        def advance(path):
+            (self.repo_path / path).write_text("new evidence")
+            self.git("add", ".")
+            self.git(
+                "-c",
+                "user.name=T",
+                "-c",
+                "user.email=t@example.invalid",
+                "commit",
+                "-qm",
+                "advance",
+            )
+            return self.git("rev-parse", "HEAD")
+
+        main = advance("update.md")
+        first = self.runtime_module.claim(self.db)
+        token = "c" * 64
+        with ExitStack() as stack:
+            thread["_stack"] = stack
+            prompt, _ = chat_context.build(self.db, thread, first)
+            self.assertIn("update.md", prompt)
+            self.assertEqual(thread["_turn_revision"], main)
+            self.db.execute(
+                """UPDATE arc_message SET state='running', tool_hash=%s,
+                   transport=jsonb_build_object('revision',%s::text) WHERE request=%s""",
+                (digest(token.encode()), main, first["request"]),
+            )
+            self.git("checkout", "-qb", "arc/research")
+            accepted = advance("research.md")
+            graph.node(
+                self.db, "demo", "acceptance", "Accepted", accepted, author="controller"
+            )
+            self.git("checkout", "-q", "main")
+            advance("unreviewed.md")
+            self.assertEqual(api.chat_grant(self.db, token)["revision"], main)
+            active = api.call(
+                self.db,
+                token,
+                dict(name="repository.read", arguments={"path": "update.md"}),
+            )
+            self.assertEqual(active["revision"], main)
+            self.assertEqual(active["text"], "new evidence")
+            self.runtime_module.finish(self.db, first["request"], answer())
+        self.chat.command(self.db, dict(self.send, request=str(uuid.uuid4())))
+        second = self.runtime_module.claim(self.db)
+        with ExitStack() as stack:
+            thread.update(_stack=stack, _warm=True)
+            prompt, _ = chat_context.build(self.db, thread, second)
+            self.assertEqual(thread["_turn_revision"], accepted)
+            self.assertIn("research.md", prompt)
+            self.assertNotIn("unreviewed.md", prompt)
+        self.assertEqual(
+            self.db.execute("SELECT desired,package FROM arc_campaign").fetchone(),
+            dict(desired="paused", package=self.tip),
+        )
+        self.assertIsNone(self.work())
+        self.runtime_module.finish(self.db, second["request"], answer())
+
     def test_warm_follow_up(self):
         from arc_lab.controller import repository
         from unittest.mock import Mock
 
         self.change("pause", revision=2)
-        self.db.execute("UPDATE arc_campaign SET package=%s", (self.tip,))
+        # Keep the registered evaluator pin distinct from the working Git base.
         self.chat.command(self.db, self.send)
         second = dict(
             self.send, body="What about the baseline?", request=str(uuid.uuid4())
@@ -1188,7 +1279,7 @@ class Ledger(unittest.TestCase):
 
         rt = self.runtime_module
         self.change("pause", revision=2)
-        self.db.execute("UPDATE arc_campaign SET package=%s", (self.tip,))
+        # Keep the registered evaluator pin distinct from the working Git base.
         self.chat.command(self.db, self.send)
         key = self.send["request"]
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))

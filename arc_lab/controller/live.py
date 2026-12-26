@@ -714,6 +714,33 @@ class SnapshotRequest:
     spec: dict
 
 
+def campaign_base(db, c, p):
+    """Choose the same trusted starting point for chat and research turns."""
+    last = db.execute(
+        """SELECT a.data FROM arc_work w JOIN arc_artifact a ON a.digest=w.evidence
+        WHERE campaign=%s AND state='finished' AND spec ? 'live' ORDER BY created DESC LIMIT 1""",
+        (c["name"],),
+    ).fetchone()
+    previous = json.loads(bytes(last["data"])) if last else {}
+    accepted = db.execute(
+        "SELECT body FROM arc_node WHERE campaign=%s AND kind='acceptance' AND author='controller' ORDER BY id DESC LIMIT 1",
+        (c["name"],),
+    ).fetchone()
+    if p.get("repository_id"):
+        # A queued writer inherits only a tip ARC recorded for the same numeric repository.
+        accepted = db.execute("""SELECT n.body FROM arc_node n JOIN arc_campaign x ON x.name=n.campaign
+            WHERE n.kind='acceptance' AND n.author='controller'
+            AND x.github_project->>'id'=%s AND x.repository=%s
+            ORDER BY n.id DESC LIMIT 1""", (p["repository_id"], c["repository"])).fetchone()
+    base = accepted["body"] if accepted else previous.get("head", p["base"])
+    return base, bool(accepted)
+
+
+def resolve_base(repo, base, accepted):
+    """Only follow clean upstream advances before ARC has accepted a tip."""
+    return base if accepted else repo.initial_tip(base)
+
+
 class Live:
     repository = staticmethod(open_repository)
 
@@ -726,23 +753,7 @@ class Live:
 
     def snapshot_request(self, db, w, c):
         p = w["spec"]["live"]
-        last = db.execute(
-            """SELECT a.data FROM arc_work w JOIN arc_artifact a ON a.digest=w.evidence
-            WHERE campaign=%s AND state='finished' AND spec ? 'live' ORDER BY created DESC LIMIT 1""",
-            (c["name"],),
-        ).fetchone()
-        previous = json.loads(bytes(last["data"])) if last else {}
-        accepted = db.execute(
-            "SELECT body FROM arc_node WHERE campaign=%s AND kind='acceptance' AND author='controller' ORDER BY id DESC LIMIT 1",
-            (c["name"],),
-        ).fetchone()
-        if p.get("repository_id"):
-            # A queued writer inherits only a tip ARC recorded for the same numeric repository.
-            accepted = db.execute("""SELECT n.body FROM arc_node n JOIN arc_campaign x ON x.name=n.campaign
-                WHERE n.kind='acceptance' AND n.author='controller'
-                AND x.github_project->>'id'=%s AND x.repository=%s
-                ORDER BY n.id DESC LIMIT 1""", (p["repository_id"], c["repository"])).fetchone()
-        base = accepted["body"] if accepted else previous.get("head", p["base"])
+        base, accepted = campaign_base(db, c, p)
         upstream = db.execute(
             "SELECT * FROM arc_upstream WHERE campaign=%s FOR UPDATE", (c["name"],)
         ).fetchone()
@@ -759,15 +770,14 @@ class Live:
             "desired",
         )
         return SnapshotRequest(
-            {k: c[k] for k in fields}, p, base, bool(accepted), upstream, w["spec"]
+            {k: c[k] for k in fields}, p, base, accepted, upstream, w["spec"]
         )
 
     def read_snapshot(self, request):
         c, p, base = request.campaign, request.policy, request.base
         previous = request.upstream
         with self.repository(c["name"], c["repository"], *([c["github_project"]] if c.get("github_project") else [])) as repo:
-            if not request.accepted:
-                base = repo.initial_tip(base)
+            base = resolve_base(repo, base, request.accepted)
             if p["paths"] == ["**"] and c["config"].get("checks"):
                 checked = sorted({r["path"] for r in p["criteria"]["checks"]})
                 snap = repo.snapshot(base, p["paths"], previous, checked=checked)

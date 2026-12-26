@@ -6,6 +6,14 @@ description: "See what happens when your team ships changes during an investigat
 
 Your team can keep working on `main` while ARC tests ideas on `arc/research`. Only one campaign writes to a repository at a time. Other starts can wait in a queue.
 
+## Which code does campaign chat see?
+
+Each new [chat question](/conversation) uses the same revision selection as a research turn, even while the campaign is paused. You can keep using an existing conversation.
+
+Suppose you add a benchmark to the default branch after setting up a campaign. Before ARC publishes research changes, a new question can pick up that commit if Git can fast-forward to it and the evaluator package is unchanged. Ask “Can you find the new benchmark?” Checking the repository in chat leaves research paused.
+
+Once ARC has accepted research changes, chat follows the accepted research revision. Work on the default branch can still be awaiting integration. Each answer cites the revision it read. New commits do not change a turn already in progress.
+
 ## What if someone changes the search code?
 
 Suppose a teammate fixes how empty lists are handled while an agent works on a faster search. ARC checks upstream history before planning, including after you resume. The Mastermind can recommend how to handle the new work.

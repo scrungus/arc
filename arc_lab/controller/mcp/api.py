@@ -42,7 +42,8 @@ def chat_profile(row):
 
 def chat_grant(db, token):
     return db.execute(
-        """SELECT t.campaign,t.revision,m.request FROM arc_message m
+        """SELECT t.campaign,coalesce(m.transport->>'revision',t.revision) AS revision,
+                  m.request FROM arc_message m
         JOIN arc_chat t ON m.thread=t.id
         WHERE m.state='running' AND m.tool_hash=%s AND m.delivery IS NULL
         AND m.updated>clock_timestamp()-interval '90 seconds'

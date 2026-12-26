@@ -388,8 +388,9 @@ class Service:
                             # Restore only the exact original read grant. Never
                             # transmit a prompt or start a replacement inference.
                             if m["tool_hash"] and not m["stop_reason"]:
-                                pin, _ = chat_context.inspect(t, "")
-                                device.check(pin == t["revision"])
+                                revision = binding.get("revision", t["revision"])
+                                pin, _ = chat_context.inspect(dict(t, revision=revision), "")
+                                device.check(pin == revision)
                             db.execute(
                                 """UPDATE arc_message SET updated=clock_timestamp()
                                 WHERE request=%s AND state='running'""",
@@ -426,6 +427,7 @@ class Service:
                         )
                         tool_hash = digest(packet["mcp"]["token"].encode())
                     transport = dict(
+                        revision=t["_turn_revision"],
                         name=body["metadata"]["name"],
                         image=self.image,
                         uid=identity[2],
