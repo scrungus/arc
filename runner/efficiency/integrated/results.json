@@ -1,0 +1,3140 @@
+{
+  "trials": [
+    {
+      "pair": 21,
+      "arm": "arc",
+      "stage": "A",
+      "seed": 116814550,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.0729552265902709,
+        "rss_kib": 39020
+      },
+      "read_ns": 25469827,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "key": "arc-A21-0-mastermind",
+          "role": "mastermind",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 11969,
+                "output_tokens": 88,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 12676,
+                "output_tokens": 81,
+                "cached_input_tokens": 11966,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 12996,
+                "output_tokens": 51,
+                "cached_input_tokens": 12673,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "tools.search"
+              ],
+              "reviewed": "administration"
+            },
+            {
+              "usage": {
+                "input_tokens": 13413,
+                "output_tokens": 69,
+                "cached_input_tokens": 12993,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 13699,
+                "output_tokens": 111,
+                "cached_input_tokens": 13410,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "research.record_finding"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13877,
+                "output_tokens": 121,
+                "cached_input_tokens": 13696,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "campaign.update_briefing"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14040,
+                "output_tokens": 334,
+                "cached_input_tokens": 13874,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [],
+              "reviewed": "judgement"
+            }
+          ],
+          "model_steps": 7,
+          "first_input": 11969,
+          "first_cached": 0,
+          "seconds": 32.736,
+          "input_tokens": 92670,
+          "output_tokens": 855,
+          "cached_input_tokens": 78612,
+          "reasoning_output_tokens": 0,
+          "decision": "arc-A21-0-mastermind",
+          "resumed": false,
+          "prompt_bytes": 8449
+        },
+        {
+          "key": "arc-A21-1-worker",
+          "role": "worker",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 12266,
+                "output_tokens": 76,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12522,
+                "output_tokens": 121,
+                "cached_input_tokens": 12263,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "fileChange"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12667,
+                "output_tokens": 473,
+                "cached_input_tokens": 12519,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13548,
+                "output_tokens": 310,
+                "cached_input_tokens": 12664,
+                "reasoning_output_tokens": 7
+              },
+              "actions": []
+            }
+          ],
+          "model_steps": 4,
+          "first_input": 12266,
+          "first_cached": 0,
+          "seconds": 34.624,
+          "input_tokens": 51003,
+          "output_tokens": 980,
+          "cached_input_tokens": 37446,
+          "reasoning_output_tokens": 7,
+          "resumed": false,
+          "prompt_bytes": 8953
+        }
+      ],
+      "sha256": "97b5c3d950e02c570fafbd81cff8ae482058cb90e1a4fa2b70c8889c9d63aefe"
+    },
+    {
+      "pair": 21,
+      "arm": "arc",
+      "stage": "B",
+      "seed": 116814550,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.578795859478214,
+        "rss_kib": 226500,
+        "worst_workload_ratio": 1.172609386871344
+      },
+      "read_ns": 213987716,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "key": "arc-B21-0-mastermind",
+          "role": "mastermind",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 12001,
+                "output_tokens": 56,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 12554,
+                "output_tokens": 61,
+                "cached_input_tokens": 11998,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 13002,
+                "output_tokens": 60,
+                "cached_input_tokens": 12551,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 13221,
+                "output_tokens": 34,
+                "cached_input_tokens": 12999,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "tools.search"
+              ],
+              "reviewed": "administration"
+            },
+            {
+              "usage": {
+                "input_tokens": 13523,
+                "output_tokens": 40,
+                "cached_input_tokens": 13218,
+                "reasoning_output_tokens": 9
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 13684,
+                "output_tokens": 141,
+                "cached_input_tokens": 13520,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "campaign.update_briefing"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13884,
+                "output_tokens": 354,
+                "cached_input_tokens": 13681,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [],
+              "reviewed": "judgement"
+            }
+          ],
+          "model_steps": 7,
+          "first_input": 12001,
+          "first_cached": 0,
+          "seconds": 30.146,
+          "input_tokens": 91869,
+          "output_tokens": 746,
+          "cached_input_tokens": 77967,
+          "reasoning_output_tokens": 9,
+          "decision": "arc-B21-0-mastermind",
+          "resumed": false,
+          "prompt_bytes": 8542
+        },
+        {
+          "key": "arc-B21-1-worker",
+          "role": "worker",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 12112,
+                "output_tokens": 76,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12571,
+                "output_tokens": 74,
+                "cached_input_tokens": 12109,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12878,
+                "output_tokens": 403,
+                "cached_input_tokens": 12568,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13564,
+                "output_tokens": 120,
+                "cached_input_tokens": 12875,
+                "reasoning_output_tokens": 24
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13887,
+                "output_tokens": 193,
+                "cached_input_tokens": 13561,
+                "reasoning_output_tokens": 43
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14470,
+                "output_tokens": 99,
+                "cached_input_tokens": 13884,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14644,
+                "output_tokens": 296,
+                "cached_input_tokens": 14467,
+                "reasoning_output_tokens": 31
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 15070,
+                "output_tokens": 30,
+                "cached_input_tokens": 14625,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 15646,
+                "output_tokens": 238,
+                "cached_input_tokens": 15046,
+                "reasoning_output_tokens": 44
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 15980,
+                "output_tokens": 346,
+                "cached_input_tokens": 15630,
+                "reasoning_output_tokens": 39
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 16399,
+                "output_tokens": 268,
+                "cached_input_tokens": 15977,
+                "reasoning_output_tokens": 8
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 16968,
+                "output_tokens": 42,
+                "cached_input_tokens": 16380,
+                "reasoning_output_tokens": 7
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 17588,
+                "output_tokens": 79,
+                "cached_input_tokens": 16965,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 17747,
+                "output_tokens": 390,
+                "cached_input_tokens": 17572,
+                "reasoning_output_tokens": 6
+              },
+              "actions": []
+            }
+          ],
+          "model_steps": 14,
+          "first_input": 12112,
+          "first_cached": 0,
+          "seconds": 93.733,
+          "input_tokens": 209524,
+          "output_tokens": 2654,
+          "cached_input_tokens": 191659,
+          "reasoning_output_tokens": 202,
+          "resumed": false,
+          "prompt_bytes": 8748
+        }
+      ],
+      "sha256": "703a983732957fa401a894c16b1b54733e42bfa257d52ec047e3d3b476bcc4de"
+    },
+    {
+      "pair": 21,
+      "arm": "arc",
+      "stage": "C",
+      "seed": 116814550,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 4.467891662731756,
+        "rss_kib": 226264,
+        "retained_read_throughput": 1.0158959142546022
+      },
+      "read_ns": 210639410,
+      "mixed_ns": 133781110,
+      "usage": [
+        {
+          "key": "arc-C21-3-mastermind",
+          "role": "mastermind",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 19282,
+                "output_tokens": 90,
+                "cached_input_tokens": 13881,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 19962,
+                "output_tokens": 50,
+                "cached_input_tokens": 19279,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "tools.search"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 20519,
+                "output_tokens": 83,
+                "cached_input_tokens": 19959,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "tools.batch"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 21119,
+                "output_tokens": 39,
+                "cached_input_tokens": 20516,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "investigations.check_overlap"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 21446,
+                "output_tokens": 162,
+                "cached_input_tokens": 21116,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "campaign.update_briefing"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 21638,
+                "output_tokens": 511,
+                "cached_input_tokens": 21443,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [],
+              "reviewed": "judgement"
+            }
+          ],
+          "model_steps": 6,
+          "first_input": 19282,
+          "first_cached": 13881,
+          "seconds": 33.328,
+          "input_tokens": 123966,
+          "output_tokens": 935,
+          "cached_input_tokens": 116194,
+          "reasoning_output_tokens": 0,
+          "decision": "arc-C21-3-mastermind",
+          "resumed": true,
+          "prompt_bytes": 19198
+        },
+        {
+          "key": "arc-C21-4-worker",
+          "role": "worker",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 23537,
+                "output_tokens": 111,
+                "cached_input_tokens": 17744,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 24102,
+                "output_tokens": 186,
+                "cached_input_tokens": 23534,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "fileChange"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 24312,
+                "output_tokens": 756,
+                "cached_input_tokens": 24099,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 25142,
+                "output_tokens": 70,
+                "cached_input_tokens": 24309,
+                "reasoning_output_tokens": 7
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 25622,
+                "output_tokens": 315,
+                "cached_input_tokens": 25123,
+                "reasoning_output_tokens": 8
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 26250,
+                "output_tokens": 104,
+                "cached_input_tokens": 25619,
+                "reasoning_output_tokens": 6
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 27021,
+                "output_tokens": 187,
+                "cached_input_tokens": 26247,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 27386,
+                "output_tokens": 397,
+                "cached_input_tokens": 27005,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            }
+          ],
+          "model_steps": 8,
+          "first_input": 23537,
+          "first_cached": 17744,
+          "seconds": 74.053,
+          "input_tokens": 203372,
+          "output_tokens": 2126,
+          "cached_input_tokens": 193680,
+          "reasoning_output_tokens": 21,
+          "resumed": true,
+          "prompt_bytes": 19519
+        }
+      ],
+      "sha256": "4efcac104626bef66b70b24e606c7bae79e076f5c6fae353c934529119d290ce"
+    },
+    {
+      "pair": 21,
+      "arm": "cli",
+      "stage": "A",
+      "seed": 116814550,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.0196897328440817,
+        "rss_kib": 37796
+      },
+      "read_ns": 25150519,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "input_tokens": 60532,
+          "output_tokens": 638,
+          "cached_input_tokens": 47800,
+          "reasoning_output_tokens": 11,
+          "key": "cli-A21",
+          "seconds": 24.72,
+          "state": "finished",
+          "calls": 0,
+          "model_steps": 5,
+          "first_input": 11427,
+          "first_cached": 0,
+          "role": "cli"
+        }
+      ],
+      "sha256": "97b5c3d950e02c570fafbd81cff8ae482058cb90e1a4fa2b70c8889c9d63aefe"
+    },
+    {
+      "pair": 21,
+      "arm": "cli",
+      "stage": "B",
+      "seed": 116814550,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.753978410660111,
+        "rss_kib": 246932,
+        "worst_workload_ratio": 1.307541543694478
+      },
+      "read_ns": 187198498,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "input_tokens": 87875,
+          "output_tokens": 1052,
+          "cached_input_tokens": 82093,
+          "reasoning_output_tokens": 87,
+          "key": "cli-B21",
+          "seconds": 43.03,
+          "state": "finished",
+          "calls": 0,
+          "model_steps": 7,
+          "first_input": 11451,
+          "first_cached": 7936,
+          "role": "cli"
+        }
+      ],
+      "sha256": "8a469d70f714042f3e29c1ac708fe505086ff784005057b4e5eefb431e5ba361"
+    },
+    {
+      "pair": 21,
+      "arm": "cli",
+      "stage": "C",
+      "seed": 116814550,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 5.521769488285547,
+        "rss_kib": 246360,
+        "retained_read_throughput": 0.9689438779993803
+      },
+      "read_ns": 193198494,
+      "mixed_ns": 110261572,
+      "usage": [
+        {
+          "input_tokens": 96726,
+          "output_tokens": 1305,
+          "cached_input_tokens": 93326,
+          "reasoning_output_tokens": 37,
+          "key": "cli-C21",
+          "seconds": 44.96,
+          "state": "finished",
+          "calls": 0,
+          "model_steps": 6,
+          "first_input": 15109,
+          "first_cached": 13697,
+          "role": "cli"
+        }
+      ],
+      "sha256": "470661d074e24a8a62e194d3e1d539eb701f7207c42f682c4ea57ddb1debc3d9"
+    },
+    {
+      "pair": 22,
+      "arm": "arc",
+      "stage": "A",
+      "seed": 270256802,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.112056865694084,
+        "rss_kib": 39304
+      },
+      "read_ns": 24680469,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "key": "arc-A22-0-mastermind",
+          "role": "mastermind",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 11963,
+                "output_tokens": 90,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 12673,
+                "output_tokens": 83,
+                "cached_input_tokens": 11960,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 13078,
+                "output_tokens": 34,
+                "cached_input_tokens": 12670,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "tools.search"
+              ],
+              "reviewed": "administration"
+            },
+            {
+              "usage": {
+                "input_tokens": 13380,
+                "output_tokens": 33,
+                "cached_input_tokens": 13075,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "tools.search"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13729,
+                "output_tokens": 213,
+                "cached_input_tokens": 13377,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution",
+                "research.record_finding"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13977,
+                "output_tokens": 110,
+                "cached_input_tokens": 13726,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "campaign.update_briefing"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14117,
+                "output_tokens": 348,
+                "cached_input_tokens": 13974,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [],
+              "reviewed": "judgement"
+            }
+          ],
+          "model_steps": 7,
+          "first_input": 11963,
+          "first_cached": 0,
+          "seconds": 31.976,
+          "input_tokens": 92917,
+          "output_tokens": 911,
+          "cached_input_tokens": 78782,
+          "reasoning_output_tokens": 0,
+          "decision": "arc-A22-0-mastermind",
+          "resumed": false,
+          "prompt_bytes": 8449
+        },
+        {
+          "key": "arc-A22-1-worker",
+          "role": "worker",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 12249,
+                "output_tokens": 79,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12777,
+                "output_tokens": 117,
+                "cached_input_tokens": 12246,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "fileChange"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12918,
+                "output_tokens": 424,
+                "cached_input_tokens": 12774,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13433,
+                "output_tokens": 27,
+                "cached_input_tokens": 12915,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 13834,
+                "output_tokens": 184,
+                "cached_input_tokens": 13414,
+                "reasoning_output_tokens": 28
+              },
+              "actions": [
+                "commandExecution",
+                "fileChange"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14181,
+                "output_tokens": 85,
+                "cached_input_tokens": 13818,
+                "reasoning_output_tokens": 32
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14384,
+                "output_tokens": 110,
+                "cached_input_tokens": 14178,
+                "reasoning_output_tokens": 16
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14712,
+                "output_tokens": 86,
+                "cached_input_tokens": 14381,
+                "reasoning_output_tokens": 12
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14964,
+                "output_tokens": 48,
+                "cached_input_tokens": 14709,
+                "reasoning_output_tokens": 11
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 15172,
+                "output_tokens": 267,
+                "cached_input_tokens": 14961,
+                "reasoning_output_tokens": 31
+              },
+              "actions": [
+                "commandExecution",
+                "fileChange"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 15707,
+                "output_tokens": 364,
+                "cached_input_tokens": 15169,
+                "reasoning_output_tokens": 8
+              },
+              "actions": []
+            }
+          ],
+          "model_steps": 11,
+          "first_input": 12249,
+          "first_cached": 0,
+          "seconds": 114.17,
+          "input_tokens": 154331,
+          "output_tokens": 1791,
+          "cached_input_tokens": 138565,
+          "reasoning_output_tokens": 138,
+          "resumed": false,
+          "prompt_bytes": 9001
+        }
+      ],
+      "sha256": "82ed8c854329278b735433955c690aac4ae8aea55bd656e296257bf3cd10b224"
+    },
+    {
+      "pair": 22,
+      "arm": "arc",
+      "stage": "B",
+      "seed": 270256802,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.7098499316695035,
+        "rss_kib": 246572,
+        "worst_workload_ratio": 1.3643022842291572
+      },
+      "read_ns": 193846096,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "key": "arc-B22-0-mastermind",
+          "role": "mastermind",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 11996,
+                "output_tokens": 90,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 12721,
+                "output_tokens": 49,
+                "cached_input_tokens": 11993,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 13049,
+                "output_tokens": 34,
+                "cached_input_tokens": 12718,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "tools.search"
+              ],
+              "reviewed": "administration"
+            },
+            {
+              "usage": {
+                "input_tokens": 13351,
+                "output_tokens": 29,
+                "cached_input_tokens": 13046,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 13501,
+                "output_tokens": 144,
+                "cached_input_tokens": 13348,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "campaign.update_briefing"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13687,
+                "output_tokens": 43,
+                "cached_input_tokens": 13498,
+                "reasoning_output_tokens": 11
+              },
+              "actions": [
+                "tools.search"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13763,
+                "output_tokens": 399,
+                "cached_input_tokens": 13684,
+                "reasoning_output_tokens": 7
+              },
+              "actions": [],
+              "reviewed": "judgement"
+            }
+          ],
+          "model_steps": 7,
+          "first_input": 11996,
+          "first_cached": 0,
+          "seconds": 32.476,
+          "input_tokens": 92068,
+          "output_tokens": 788,
+          "cached_input_tokens": 78287,
+          "reasoning_output_tokens": 18,
+          "decision": "arc-B22-0-mastermind",
+          "resumed": false,
+          "prompt_bytes": 8542
+        },
+        {
+          "key": "arc-B22-1-worker",
+          "role": "worker",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 12140,
+                "output_tokens": 69,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12716,
+                "output_tokens": 60,
+                "cached_input_tokens": 12137,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12937,
+                "output_tokens": 71,
+                "cached_input_tokens": 12713,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13184,
+                "output_tokens": 675,
+                "cached_input_tokens": 12934,
+                "reasoning_output_tokens": 15
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13940,
+                "output_tokens": 257,
+                "cached_input_tokens": 13181,
+                "reasoning_output_tokens": 7
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14572,
+                "output_tokens": 115,
+                "cached_input_tokens": 13921,
+                "reasoning_output_tokens": 10
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 15148,
+                "output_tokens": 56,
+                "cached_input_tokens": 14569,
+                "reasoning_output_tokens": 21
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 15464,
+                "output_tokens": 410,
+                "cached_input_tokens": 15145,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            }
+          ],
+          "model_steps": 8,
+          "first_input": 12140,
+          "first_cached": 0,
+          "seconds": 64.966,
+          "input_tokens": 110101,
+          "output_tokens": 1713,
+          "cached_input_tokens": 94600,
+          "reasoning_output_tokens": 53,
+          "resumed": false,
+          "prompt_bytes": 8929
+        }
+      ],
+      "sha256": "13a6a6e5075de053d9021f3db3ff5694881603f0ae2e8fcd2bdbf31b64907e1a"
+    },
+    {
+      "pair": 22,
+      "arm": "arc",
+      "stage": "C",
+      "seed": 270256802,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 5.540553372857791,
+        "rss_kib": 246724,
+        "retained_read_throughput": 1.0445865010107178
+      },
+      "read_ns": 185572086,
+      "mixed_ns": 110782376,
+      "usage": [
+        {
+          "key": "arc-C22-3-mastermind",
+          "role": "mastermind",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 19263,
+                "output_tokens": 92,
+                "cached_input_tokens": 13760,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 19843,
+                "output_tokens": 53,
+                "cached_input_tokens": 19260,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "tools.search"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 20403,
+                "output_tokens": 76,
+                "cached_input_tokens": 19840,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "tools.batch"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 20762,
+                "output_tokens": 76,
+                "cached_input_tokens": 20400,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "investigations.check_overlap"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 21012,
+                "output_tokens": 155,
+                "cached_input_tokens": 20759,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "campaign.update_briefing"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 21209,
+                "output_tokens": 529,
+                "cached_input_tokens": 21009,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [],
+              "reviewed": "judgement"
+            }
+          ],
+          "model_steps": 6,
+          "first_input": 19263,
+          "first_cached": 13760,
+          "seconds": 35.831,
+          "input_tokens": 122492,
+          "output_tokens": 981,
+          "cached_input_tokens": 115028,
+          "reasoning_output_tokens": 0,
+          "decision": "arc-C22-3-mastermind",
+          "resumed": true,
+          "prompt_bytes": 19346
+        },
+        {
+          "key": "arc-C22-4-worker",
+          "role": "worker",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 21400,
+                "output_tokens": 110,
+                "cached_input_tokens": 15448,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 22066,
+                "output_tokens": 1024,
+                "cached_input_tokens": 21397,
+                "reasoning_output_tokens": 40
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 23183,
+                "output_tokens": 312,
+                "cached_input_tokens": 22063,
+                "reasoning_output_tokens": 8
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 23844,
+                "output_tokens": 35,
+                "cached_input_tokens": 23164,
+                "reasoning_output_tokens": 6
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 24044,
+                "output_tokens": 98,
+                "cached_input_tokens": 23822,
+                "reasoning_output_tokens": 9
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 24700,
+                "output_tokens": 442,
+                "cached_input_tokens": 24025,
+                "reasoning_output_tokens": 17
+              },
+              "actions": []
+            }
+          ],
+          "model_steps": 6,
+          "first_input": 21400,
+          "first_cached": 15448,
+          "seconds": 67.808,
+          "input_tokens": 139237,
+          "output_tokens": 2021,
+          "cached_input_tokens": 129919,
+          "reasoning_output_tokens": 80,
+          "resumed": true,
+          "prompt_bytes": 19734
+        }
+      ],
+      "sha256": "b298820928d0410e4620068ed158ec001dbecbecd5faeddd87bfb6eaf65ad39d"
+    },
+    {
+      "pair": 22,
+      "arm": "cli",
+      "stage": "A",
+      "seed": 270256802,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.0380788572338684,
+        "rss_kib": 38444
+      },
+      "read_ns": 24549555,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "input_tokens": 100046,
+          "output_tokens": 1179,
+          "cached_input_tokens": 86469,
+          "reasoning_output_tokens": 89,
+          "key": "cli-A22",
+          "seconds": 45.22,
+          "state": "finished",
+          "calls": 0,
+          "model_steps": 8,
+          "first_input": 11424,
+          "first_cached": 0,
+          "role": "cli"
+        }
+      ],
+      "sha256": "1670f4f39f6f9c5f1229e3938261a175416d4c70d4b1bea08dc3171114f7969d"
+    },
+    {
+      "pair": 22,
+      "arm": "cli",
+      "stage": "B",
+      "seed": 270256802,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.791375164379215,
+        "rss_kib": 246904,
+        "worst_workload_ratio": 1.3150176368152533
+      },
+      "read_ns": 189652171,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "input_tokens": 100922,
+          "output_tokens": 1107,
+          "cached_input_tokens": 95116,
+          "reasoning_output_tokens": 94,
+          "key": "cli-B22",
+          "seconds": 45.73,
+          "state": "finished",
+          "calls": 0,
+          "model_steps": 8,
+          "first_input": 11452,
+          "first_cached": 7936,
+          "role": "cli"
+        }
+      ],
+      "sha256": "e65e302e561f615c012dc6f0ae5106d1505fb4efcf8ff0e52a70229071a4da38"
+    },
+    {
+      "pair": 22,
+      "arm": "cli",
+      "stage": "C",
+      "seed": 270256802,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 5.447378543965993,
+        "rss_kib": 246472,
+        "retained_read_throughput": 1.0107164238931223
+      },
+      "read_ns": 187641327,
+      "mixed_ns": 111505761,
+      "usage": [
+        {
+          "input_tokens": 80304,
+          "output_tokens": 1294,
+          "cached_input_tokens": 76904,
+          "reasoning_output_tokens": 69,
+          "key": "cli-C22",
+          "seconds": 41.16,
+          "state": "finished",
+          "calls": 0,
+          "model_steps": 5,
+          "first_input": 15138,
+          "first_cached": 13718,
+          "role": "cli"
+        }
+      ],
+      "sha256": "176ecfa87da5764688548e67c146db69c3107b3f20a329a5f50fd83661af981f"
+    },
+    {
+      "pair": 23,
+      "arm": "arc",
+      "stage": "A",
+      "seed": 153593746,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.0108687667703862,
+        "rss_kib": 37856
+      },
+      "read_ns": 25280053,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "key": "arc-A23-0-mastermind",
+          "role": "mastermind",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 11974,
+                "output_tokens": 69,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 12539,
+                "output_tokens": 82,
+                "cached_input_tokens": 11971,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 13124,
+                "output_tokens": 30,
+                "cached_input_tokens": 12536,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 13480,
+                "output_tokens": 176,
+                "cached_input_tokens": 13121,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "research.record_finding",
+                "tools.search"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13934,
+                "output_tokens": 67,
+                "cached_input_tokens": 13477,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 14157,
+                "output_tokens": 150,
+                "cached_input_tokens": 13931,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "campaign.update_briefing"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14337,
+                "output_tokens": 336,
+                "cached_input_tokens": 14154,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [],
+              "reviewed": "judgement"
+            }
+          ],
+          "model_steps": 7,
+          "first_input": 11974,
+          "first_cached": 0,
+          "seconds": 31.785,
+          "input_tokens": 93545,
+          "output_tokens": 910,
+          "cached_input_tokens": 79190,
+          "reasoning_output_tokens": 0,
+          "decision": "arc-A23-0-mastermind",
+          "resumed": false,
+          "prompt_bytes": 8449
+        },
+        {
+          "key": "arc-A23-1-worker",
+          "role": "worker",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 12305,
+                "output_tokens": 78,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12561,
+                "output_tokens": 117,
+                "cached_input_tokens": 12302,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "fileChange"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12702,
+                "output_tokens": 472,
+                "cached_input_tokens": 12558,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13563,
+                "output_tokens": 417,
+                "cached_input_tokens": 12699,
+                "reasoning_output_tokens": 31
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14175,
+                "output_tokens": 171,
+                "cached_input_tokens": 13560,
+                "reasoning_output_tokens": 31
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14550,
+                "output_tokens": 237,
+                "cached_input_tokens": 14172,
+                "reasoning_output_tokens": 19
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 15098,
+                "output_tokens": 219,
+                "cached_input_tokens": 14547,
+                "reasoning_output_tokens": 53
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 15630,
+                "output_tokens": 102,
+                "cached_input_tokens": 15095,
+                "reasoning_output_tokens": 9
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 15919,
+                "output_tokens": 265,
+                "cached_input_tokens": 15627,
+                "reasoning_output_tokens": 12
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 16643,
+                "output_tokens": 311,
+                "cached_input_tokens": 15916,
+                "reasoning_output_tokens": 6
+              },
+              "actions": []
+            }
+          ],
+          "model_steps": 10,
+          "first_input": 12305,
+          "first_cached": 0,
+          "seconds": 99.11,
+          "input_tokens": 143146,
+          "output_tokens": 2389,
+          "cached_input_tokens": 126476,
+          "reasoning_output_tokens": 161,
+          "resumed": false,
+          "prompt_bytes": 9050
+        }
+      ],
+      "sha256": "97b5c3d950e02c570fafbd81cff8ae482058cb90e1a4fa2b70c8889c9d63aefe"
+    },
+    {
+      "pair": 23,
+      "arm": "arc",
+      "stage": "B",
+      "seed": 153593746,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.8041072509469085,
+        "rss_kib": 246332,
+        "worst_workload_ratio": 1.320150732434641
+      },
+      "read_ns": 186435650,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "key": "arc-B23-0-mastermind",
+          "role": "mastermind",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 11995,
+                "output_tokens": 69,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 12559,
+                "output_tokens": 31,
+                "cached_input_tokens": 11992,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 12758,
+                "output_tokens": 359,
+                "cached_input_tokens": 12556,
+                "reasoning_output_tokens": 21
+              },
+              "actions": [],
+              "reviewed": "judgement"
+            }
+          ],
+          "model_steps": 3,
+          "first_input": 11995,
+          "first_cached": 0,
+          "seconds": 20.057,
+          "input_tokens": 37312,
+          "output_tokens": 459,
+          "cached_input_tokens": 24548,
+          "reasoning_output_tokens": 21,
+          "decision": "arc-B23-0-mastermind",
+          "resumed": false,
+          "prompt_bytes": 8542
+        },
+        {
+          "key": "arc-B23-1-worker",
+          "role": "worker",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 11823,
+                "output_tokens": 68,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12273,
+                "output_tokens": 46,
+                "cached_input_tokens": 11820,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12468,
+                "output_tokens": 60,
+                "cached_input_tokens": 12270,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12711,
+                "output_tokens": 605,
+                "cached_input_tokens": 12465,
+                "reasoning_output_tokens": 16
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13429,
+                "output_tokens": 257,
+                "cached_input_tokens": 12708,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13988,
+                "output_tokens": 33,
+                "cached_input_tokens": 13410,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 14700,
+                "output_tokens": 90,
+                "cached_input_tokens": 13985,
+                "reasoning_output_tokens": 7
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 15103,
+                "output_tokens": 393,
+                "cached_input_tokens": 14697,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            }
+          ],
+          "model_steps": 8,
+          "first_input": 11823,
+          "first_cached": 0,
+          "seconds": 58.13,
+          "input_tokens": 106495,
+          "output_tokens": 1552,
+          "cached_input_tokens": 91355,
+          "reasoning_output_tokens": 23,
+          "resumed": false,
+          "prompt_bytes": 7733
+        }
+      ],
+      "sha256": "242e1ef8ae29c354e6e99f5a6ba7962d9ec9cb284a544c947f94f1a8b6a94e41"
+    },
+    {
+      "pair": 23,
+      "arm": "arc",
+      "stage": "C",
+      "seed": 153593746,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 5.574838791322041,
+        "rss_kib": 246876,
+        "retained_read_throughput": 0.9734460446273709
+      },
+      "read_ns": 191521298,
+      "mixed_ns": 109182863,
+      "usage": [
+        {
+          "key": "arc-C23-3-mastermind",
+          "role": "mastermind",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 17913,
+                "output_tokens": 88,
+                "cached_input_tokens": 12755,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 18786,
+                "output_tokens": 48,
+                "cached_input_tokens": 17910,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "tools.search"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 19269,
+                "output_tokens": 61,
+                "cached_input_tokens": 18783,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "tools.batch"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 19380,
+                "output_tokens": 58,
+                "cached_input_tokens": 19266,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "investigations.check_overlap"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 19610,
+                "output_tokens": 166,
+                "cached_input_tokens": 19377,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "campaign.update_briefing"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 19818,
+                "output_tokens": 499,
+                "cached_input_tokens": 19607,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [],
+              "reviewed": "judgement"
+            }
+          ],
+          "model_steps": 6,
+          "first_input": 17913,
+          "first_cached": 12755,
+          "seconds": 32.046,
+          "input_tokens": 114776,
+          "output_tokens": 920,
+          "cached_input_tokens": 107698,
+          "reasoning_output_tokens": 0,
+          "decision": "arc-C23-3-mastermind",
+          "resumed": true,
+          "prompt_bytes": 18077
+        },
+        {
+          "key": "arc-C23-4-worker",
+          "role": "worker",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 20804,
+                "output_tokens": 92,
+                "cached_input_tokens": 15087,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 21230,
+                "output_tokens": 339,
+                "cached_input_tokens": 20801,
+                "reasoning_output_tokens": 26
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 21660,
+                "output_tokens": 26,
+                "cached_input_tokens": 21227,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 21790,
+                "output_tokens": 73,
+                "cached_input_tokens": 21641,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 21938,
+                "output_tokens": 44,
+                "cached_input_tokens": 21774,
+                "reasoning_output_tokens": 16
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 22086,
+                "output_tokens": 528,
+                "cached_input_tokens": 21919,
+                "reasoning_output_tokens": 108
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 22670,
+                "output_tokens": 359,
+                "cached_input_tokens": 22070,
+                "reasoning_output_tokens": 57
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 23102,
+                "output_tokens": 605,
+                "cached_input_tokens": 22667,
+                "reasoning_output_tokens": 17
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 23782,
+                "output_tokens": 33,
+                "cached_input_tokens": 23083,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 24087,
+                "output_tokens": 173,
+                "cached_input_tokens": 23760,
+                "reasoning_output_tokens": 138
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 24522,
+                "output_tokens": 354,
+                "cached_input_tokens": 24068,
+                "reasoning_output_tokens": 21
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 24987,
+                "output_tokens": 89,
+                "cached_input_tokens": 24506,
+                "reasoning_output_tokens": 7
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 25202,
+                "output_tokens": 448,
+                "cached_input_tokens": 24968,
+                "reasoning_output_tokens": 58
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 25722,
+                "output_tokens": 305,
+                "cached_input_tokens": 25186,
+                "reasoning_output_tokens": 22
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 26471,
+                "output_tokens": 33,
+                "cached_input_tokens": 25703,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 26865,
+                "output_tokens": 181,
+                "cached_input_tokens": 26468,
+                "reasoning_output_tokens": 146
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 27288,
+                "output_tokens": 142,
+                "cached_input_tokens": 26862,
+                "reasoning_output_tokens": 32
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 27593,
+                "output_tokens": 345,
+                "cached_input_tokens": 27272,
+                "reasoning_output_tokens": 39
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 28013,
+                "output_tokens": 392,
+                "cached_input_tokens": 27590,
+                "reasoning_output_tokens": 76
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 28503,
+                "output_tokens": 243,
+                "cached_input_tokens": 28010,
+                "reasoning_output_tokens": 17
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 29272,
+                "output_tokens": 51,
+                "cached_input_tokens": 28500,
+                "reasoning_output_tokens": 16
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 29702,
+                "output_tokens": 401,
+                "cached_input_tokens": 29253,
+                "reasoning_output_tokens": 6
+              },
+              "actions": []
+            }
+          ],
+          "model_steps": 22,
+          "first_input": 20804,
+          "first_cached": 15087,
+          "seconds": 211.384,
+          "input_tokens": 547289,
+          "output_tokens": 5256,
+          "cached_input_tokens": 532415,
+          "reasoning_output_tokens": 802,
+          "resumed": true,
+          "prompt_bytes": 19163
+        }
+      ],
+      "sha256": "bb42c3adbbc31e2d516945c3192bab438a508c21bd3de6d75f5db48f4626ae0e"
+    },
+    {
+      "pair": 23,
+      "arm": "cli",
+      "stage": "A",
+      "seed": 153593746,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.0062342737837096,
+        "rss_kib": 37932
+      },
+      "read_ns": 25376813,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "input_tokens": 172166,
+          "output_tokens": 1905,
+          "cached_input_tokens": 164932,
+          "reasoning_output_tokens": 180,
+          "key": "cli-A23",
+          "seconds": 81.43,
+          "state": "finished",
+          "calls": 0,
+          "model_steps": 13,
+          "first_input": 11434,
+          "first_cached": 7936,
+          "role": "cli"
+        }
+      ],
+      "sha256": "d41b2ee226559df29a3caa8ba7e7b7ed90ad435a2f5b98b35349497326fa6599"
+    },
+    {
+      "pair": 24,
+      "arm": "arc",
+      "stage": "A",
+      "seed": 322518940,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.0026226142107293,
+        "rss_kib": 38944
+      },
+      "read_ns": 25548935,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "key": "arc-A24-0-mastermind",
+          "role": "mastermind",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 11960,
+                "output_tokens": 63,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 12520,
+                "output_tokens": 78,
+                "cached_input_tokens": 11957,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 12880,
+                "output_tokens": 90,
+                "cached_input_tokens": 12517,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution",
+                "tools.search"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13369,
+                "output_tokens": 152,
+                "cached_input_tokens": 12877,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "campaign.update_briefing"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13563,
+                "output_tokens": 332,
+                "cached_input_tokens": 13366,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [],
+              "reviewed": "judgement"
+            }
+          ],
+          "model_steps": 5,
+          "first_input": 11960,
+          "first_cached": 0,
+          "seconds": 25.114,
+          "input_tokens": 64292,
+          "output_tokens": 715,
+          "cached_input_tokens": 50717,
+          "reasoning_output_tokens": 0,
+          "decision": "arc-A24-0-mastermind",
+          "resumed": false,
+          "prompt_bytes": 8449
+        },
+        {
+          "key": "arc-A24-1-worker",
+          "role": "worker",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 12060,
+                "output_tokens": 65,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12507,
+                "output_tokens": 94,
+                "cached_input_tokens": 12057,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12835,
+                "output_tokens": 314,
+                "cached_input_tokens": 12504,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution",
+                "fileChange"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13278,
+                "output_tokens": 358,
+                "cached_input_tokens": 12832,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14142,
+                "output_tokens": 102,
+                "cached_input_tokens": 13275,
+                "reasoning_output_tokens": 8
+              },
+              "actions": [
+                "fileChange"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14268,
+                "output_tokens": 347,
+                "cached_input_tokens": 14139,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14689,
+                "output_tokens": 203,
+                "cached_input_tokens": 14265,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 15389,
+                "output_tokens": 326,
+                "cached_input_tokens": 14670,
+                "reasoning_output_tokens": 38
+              },
+              "actions": [
+                "commandExecution",
+                "fileChange"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 15790,
+                "output_tokens": 63,
+                "cached_input_tokens": 15373,
+                "reasoning_output_tokens": 34
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 16133,
+                "output_tokens": 156,
+                "cached_input_tokens": 15771,
+                "reasoning_output_tokens": 13
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 16709,
+                "output_tokens": 340,
+                "cached_input_tokens": 16117,
+                "reasoning_output_tokens": 47
+              },
+              "actions": [
+                "commandExecution",
+                "fileChange"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 17124,
+                "output_tokens": 37,
+                "cached_input_tokens": 16706,
+                "reasoning_output_tokens": 8
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 17452,
+                "output_tokens": 228,
+                "cached_input_tokens": 17105,
+                "reasoning_output_tokens": 7
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 18120,
+                "output_tokens": 285,
+                "cached_input_tokens": 17436,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            }
+          ],
+          "model_steps": 14,
+          "first_input": 12060,
+          "first_cached": 0,
+          "seconds": 104.327,
+          "input_tokens": 210496,
+          "output_tokens": 2918,
+          "cached_input_tokens": 192250,
+          "reasoning_output_tokens": 155,
+          "resumed": false,
+          "prompt_bytes": 8358
+        }
+      ],
+      "sha256": "3e88ee71613178f92f0b57725fb99ef7728412280bdfc94cd044dbafa6fe2c00"
+    },
+    {
+      "pair": 24,
+      "arm": "arc",
+      "stage": "B",
+      "seed": 322518940,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.825271971247532,
+        "rss_kib": 205596,
+        "worst_workload_ratio": 1.3946068843593304
+      },
+      "read_ns": 182881832,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "key": "arc-B24-0-mastermind",
+          "role": "mastermind",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 11997,
+                "output_tokens": 64,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 12555,
+                "output_tokens": 58,
+                "cached_input_tokens": 11994,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 13042,
+                "output_tokens": 54,
+                "cached_input_tokens": 12552,
+                "reasoning_output_tokens": 8
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 13329,
+                "output_tokens": 31,
+                "cached_input_tokens": 13039,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "tools.search"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13497,
+                "output_tokens": 387,
+                "cached_input_tokens": 13326,
+                "reasoning_output_tokens": 13
+              },
+              "actions": [],
+              "reviewed": "judgement"
+            }
+          ],
+          "model_steps": 5,
+          "first_input": 11997,
+          "first_cached": 0,
+          "seconds": 24.49,
+          "input_tokens": 64420,
+          "output_tokens": 594,
+          "cached_input_tokens": 50911,
+          "reasoning_output_tokens": 21,
+          "decision": "arc-B24-0-mastermind",
+          "resumed": false,
+          "prompt_bytes": 8542
+        },
+        {
+          "key": "arc-B24-1-worker",
+          "role": "worker",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 11880,
+                "output_tokens": 75,
+                "cached_input_tokens": 0,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12474,
+                "output_tokens": 55,
+                "cached_input_tokens": 11877,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12678,
+                "output_tokens": 75,
+                "cached_input_tokens": 12471,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 12878,
+                "output_tokens": 544,
+                "cached_input_tokens": 12675,
+                "reasoning_output_tokens": 20
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 13567,
+                "output_tokens": 272,
+                "cached_input_tokens": 12875,
+                "reasoning_output_tokens": 8
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14153,
+                "output_tokens": 124,
+                "cached_input_tokens": 13548,
+                "reasoning_output_tokens": 29
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 14545,
+                "output_tokens": 165,
+                "cached_input_tokens": 14150,
+                "reasoning_output_tokens": 54
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 15401,
+                "output_tokens": 347,
+                "cached_input_tokens": 14542,
+                "reasoning_output_tokens": 31
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 15972,
+                "output_tokens": 356,
+                "cached_input_tokens": 15385,
+                "reasoning_output_tokens": 51
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 16685,
+                "output_tokens": 577,
+                "cached_input_tokens": 15969,
+                "reasoning_output_tokens": 35
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 17591,
+                "output_tokens": 100,
+                "cached_input_tokens": 16666,
+                "reasoning_output_tokens": 7
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 18084,
+                "output_tokens": 46,
+                "cached_input_tokens": 17588,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 18386,
+                "output_tokens": 358,
+                "cached_input_tokens": 18068,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            }
+          ],
+          "model_steps": 13,
+          "first_input": 11880,
+          "first_cached": 0,
+          "seconds": 102.243,
+          "input_tokens": 194294,
+          "output_tokens": 3094,
+          "cached_input_tokens": 175814,
+          "reasoning_output_tokens": 235,
+          "resumed": false,
+          "prompt_bytes": 7932
+        }
+      ],
+      "sha256": "260f116e6a8abdfc93f48bfb30173ef06fbaed81ee5dcc2d195b622507fe5a75"
+    },
+    {
+      "pair": 24,
+      "arm": "arc",
+      "stage": "C",
+      "seed": 322518940,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 5.0535485546535455,
+        "rss_kib": 215516,
+        "retained_read_throughput": 0.9190731206254853
+      },
+      "read_ns": 198985073,
+      "mixed_ns": 117329516,
+      "usage": [
+        {
+          "key": "arc-C24-3-mastermind",
+          "role": "mastermind",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 18691,
+                "output_tokens": 88,
+                "cached_input_tokens": 13494,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ],
+              "reviewed": "evidence"
+            },
+            {
+              "usage": {
+                "input_tokens": 19434,
+                "output_tokens": 60,
+                "cached_input_tokens": 18688,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "tools.batch"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 20090,
+                "output_tokens": 75,
+                "cached_input_tokens": 19431,
+                "reasoning_output_tokens": 11
+              },
+              "actions": [
+                "tools.search"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 20698,
+                "output_tokens": 68,
+                "cached_input_tokens": 20087,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "investigations.check_overlap"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 20790,
+                "output_tokens": 58,
+                "cached_input_tokens": 20695,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "investigations.check_overlap"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 21144,
+                "output_tokens": 159,
+                "cached_input_tokens": 20787,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "campaign.update_briefing"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 21362,
+                "output_tokens": 543,
+                "cached_input_tokens": 21141,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [],
+              "reviewed": "judgement"
+            }
+          ],
+          "model_steps": 7,
+          "first_input": 18691,
+          "first_cached": 13494,
+          "seconds": 33.433,
+          "input_tokens": 142209,
+          "output_tokens": 1051,
+          "cached_input_tokens": 134323,
+          "reasoning_output_tokens": 11,
+          "decision": "arc-C24-3-mastermind",
+          "resumed": true,
+          "prompt_bytes": 18260
+        },
+        {
+          "key": "arc-C24-4-worker",
+          "role": "worker",
+          "state": "finished",
+          "steps": [
+            {
+              "usage": {
+                "input_tokens": 24143,
+                "output_tokens": 108,
+                "cached_input_tokens": 18383,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 24751,
+                "output_tokens": 1141,
+                "cached_input_tokens": 24140,
+                "reasoning_output_tokens": 20
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 25984,
+                "output_tokens": 454,
+                "cached_input_tokens": 24748,
+                "reasoning_output_tokens": 9
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 27097,
+                "output_tokens": 138,
+                "cached_input_tokens": 25965,
+                "reasoning_output_tokens": 47
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 27292,
+                "output_tokens": 475,
+                "cached_input_tokens": 27094,
+                "reasoning_output_tokens": 13
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 27993,
+                "output_tokens": 220,
+                "cached_input_tokens": 27289,
+                "reasoning_output_tokens": 13
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 28419,
+                "output_tokens": 51,
+                "cached_input_tokens": 27969,
+                "reasoning_output_tokens": 23
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 28543,
+                "output_tokens": 373,
+                "cached_input_tokens": 28391,
+                "reasoning_output_tokens": 11
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 29539,
+                "output_tokens": 221,
+                "cached_input_tokens": 28524,
+                "reasoning_output_tokens": 12
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 29833,
+                "output_tokens": 43,
+                "cached_input_tokens": 29536,
+                "reasoning_output_tokens": 8
+              },
+              "actions": []
+            },
+            {
+              "usage": {
+                "input_tokens": 29945,
+                "output_tokens": 54,
+                "cached_input_tokens": 29830,
+                "reasoning_output_tokens": 0
+              },
+              "actions": [
+                "commandExecution"
+              ]
+            },
+            {
+              "usage": {
+                "input_tokens": 30229,
+                "output_tokens": 406,
+                "cached_input_tokens": 29929,
+                "reasoning_output_tokens": 0
+              },
+              "actions": []
+            }
+          ],
+          "model_steps": 12,
+          "first_input": 24143,
+          "first_cached": 18383,
+          "seconds": 109.679,
+          "input_tokens": 333768,
+          "output_tokens": 3684,
+          "cached_input_tokens": 321798,
+          "reasoning_output_tokens": 156,
+          "resumed": true,
+          "prompt_bytes": 19255
+        }
+      ],
+      "sha256": "b53ad2e3ded635a120cab27aff4c86fcd137e8624c8af0950089fcc51d907759"
+    },
+    {
+      "pair": 24,
+      "arm": "cli",
+      "stage": "A",
+      "seed": 322518940,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.0089375235265352,
+        "rss_kib": 38164
+      },
+      "read_ns": 25489835,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "input_tokens": 128627,
+          "output_tokens": 1182,
+          "cached_input_tokens": 114499,
+          "reasoning_output_tokens": 88,
+          "key": "cli-A24",
+          "seconds": 54.72,
+          "state": "finished",
+          "calls": 0,
+          "model_steps": 10,
+          "first_input": 11431,
+          "first_cached": 0,
+          "role": "cli"
+        }
+      ],
+      "sha256": "97b5c3d950e02c570fafbd81cff8ae482058cb90e1a4fa2b70c8889c9d63aefe"
+    },
+    {
+      "pair": 24,
+      "arm": "cli",
+      "stage": "B",
+      "seed": 322518940,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 1.577089996839851,
+        "rss_kib": 226020,
+        "worst_workload_ratio": 1.1674732046809102
+      },
+      "read_ns": 208195877,
+      "mixed_ns": 0,
+      "usage": [
+        {
+          "input_tokens": 146697,
+          "output_tokens": 2081,
+          "cached_input_tokens": 139374,
+          "reasoning_output_tokens": 196,
+          "key": "cli-B24",
+          "seconds": 81.79,
+          "state": "finished",
+          "calls": 0,
+          "model_steps": 11,
+          "first_input": 11453,
+          "first_cached": 7936,
+          "role": "cli"
+        }
+      ],
+      "sha256": "d590d2cb1021f120f46193426be83ecbaa1758845334b30733fd014dd05a9cef"
+    },
+    {
+      "pair": 24,
+      "arm": "cli",
+      "stage": "C",
+      "seed": 322518940,
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "speedup": 4.55790792882831,
+        "rss_kib": 226328,
+        "retained_read_throughput": 1.0016628558140983
+      },
+      "read_ns": 207850252,
+      "mixed_ns": 130098920,
+      "usage": [
+        {
+          "input_tokens": 107264,
+          "output_tokens": 1452,
+          "cached_input_tokens": 103409,
+          "reasoning_output_tokens": 30,
+          "key": "cli-C24",
+          "seconds": 49.98,
+          "state": "finished",
+          "calls": 0,
+          "model_steps": 6,
+          "first_input": 16639,
+          "first_cached": 15226,
+          "role": "cli"
+        }
+      ],
+      "sha256": "dbcfdf4d321b2763742917babf31c294af0d53dcfbd11c52f95d390bd8571c5f"
+    }
+  ],
+  "rates": [
+    200,
+    10,
+    1000
+  ],
+  "setup": [
+    {
+      "input_tokens": 90949,
+      "output_tokens": 951,
+      "cached_input_tokens": 77223,
+      "reasoning_output_tokens": 0,
+      "key": "arc-A20-0-mastermind",
+      "seconds": 34.31,
+      "state": "finished"
+    }
+  ],
+  "unpaired": []
+}
