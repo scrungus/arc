@@ -143,6 +143,8 @@ class View:
         self.pin, self.files, self.commits, self.repo = pin, files, commits, repo
         self.cache = {}
         self.cache_bytes = 0
+        self.refs = None
+        self.alternate = None
         self.lock = threading.Lock()
 
     def texts(self, paths):
@@ -188,9 +190,85 @@ class View:
             if text is not None:
                 yield p, text
 
+    def references(self):
+        # Resolve names as data. Only verified object IDs reach Git commands.
+        if self.refs is None:
+            refs = {}
+            output = self.repo.git(
+                "ls-remote", self.repo.remote, "refs/heads/*", "refs/tags/*"
+            )
+            for line in output.decode(errors="replace").splitlines():
+                oid, _, ref = line.partition("\t")
+                if not (
+                    re.fullmatch("[a-f0-9]{40}", oid)
+                    and ref.startswith(("refs/heads/", "refs/tags/"))
+                    and len(ref) <= 300
+                    and safe(ref)
+                ):
+                    continue
+                # An annotated tag advertises both its object and peeled target.
+                if ref.endswith("^{}"):
+                    refs[ref[:-3]] = oid
+                else:
+                    refs.setdefault(ref, oid)
+            self.refs = refs
+        return self.refs
+
+    def resolve(self, revision):
+        if re.fullmatch("[0-9a-fA-F]{40}", revision):
+            return revision.lower()
+        if re.fullmatch("[0-9a-fA-F]{7,39}", revision):
+            matches = {
+                oid
+                for oid in [self.pin, *(c["commit"] for c in self.commits)]
+                if oid.startswith(revision.lower())
+            }
+        else:
+            names = (
+                {revision}
+                if revision.startswith("refs/")
+                else {"refs/heads/" + revision, "refs/tags/" + revision}
+            )
+            matches = {oid for ref, oid in self.references().items() if ref in names}
+        return matches.pop() if len(matches) == 1 else None
+
     def query(self, name, a):
         with self.lock:
-            return dict(revision=self.pin, **self._query(name, a))
+            view = self
+            if name == "repository.refs" or "revision" in a:
+                if not self.repo:
+                    return {"error": "Revision selection needs a connected repository."}
+                self.repo.deadline = min(
+                    getattr(self, "until", float("inf")), time.monotonic() + 7
+                )
+                if name == "repository.refs":
+                    refs = [
+                        dict(ref=ref, commit=oid)
+                        for ref, oid in sorted(self.references().items())
+                    ]
+                    return dict(revision=self.pin, **page(refs, a.get("offset", 0)))
+                pin = self.resolve(a["revision"])
+                if not pin:
+                    return {
+                        "error": "Unknown or ambiguous revision. Use a full commit SHA or exact ref from repository.refs."
+                    }
+                if pin != self.pin:
+                    if self.alternate is None or self.alternate.pin != pin:
+                        # Fetch through the existing authenticated remote. Never
+                        # check out code, change the default view or resolve a Git expression.
+                        pin_tree(self.repo, pin, 20)
+                        if self.repo.git("cat-file", "-t", pin).strip() != b"commit":
+                            return {"error": "Expected a commit."}
+                        self.alternate = View(
+                            pin,
+                            inventory(self.repo, pin),
+                            history(self.repo, pin, 20),
+                            self.repo,
+                        )
+                    view = self.alternate
+                    if hasattr(self, "until"):
+                        view.until = self.until
+            return dict(revision=view.pin, **view._query(name, a))
 
     def _query(self, name, a):
         start = a.get("offset", 0)
@@ -288,7 +366,7 @@ def research_read(turn, name, args):
             and args.get("path") not in files
         )
     )
-    if args.get("full", browse):
+    if args.get("full", browse) or "revision" in args or name == "repository.refs":
         if (
             not policy.get("repository") or not turn.get("campaign")
             or (project and project["id"] != policy.get("repository_id"))

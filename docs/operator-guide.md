@@ -218,7 +218,11 @@ actions stay in history. Research with no edges remains visible.
 Use `repository.list`, `repository.search` and `repository.read` with
 `full=true` to browse eligible text at the operation’s pinned base. This
 works for registered evaluators as well as campaigns with dashboard checks.
-The edit scope still limits which files may change. Protected material and
+Use `repository.refs` for branch and tag names. The optional `revision`
+on list, search, history and read accepts an exact branch or tag, a full
+commit ID or an unambiguous prefix of at least seven digits from recent
+history. Use the full returned commit on later pages. A comparison never
+changes the approved base or evaluator. The edit scope still limits which files may change. Protected material and
 credentials remain excluded. Paged browsing checks the entire UTF-8 text
 file (up to 2 MiB) before returning a page of at most 5,000 characters.
 Continue with `next_offset`. Remote reads do not install build tools.

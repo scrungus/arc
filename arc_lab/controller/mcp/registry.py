@@ -673,19 +673,29 @@ def knowledge_tools():
 knowledge_tools()
 
 
+REVISION = dict(
+    NAME,
+    description="Optional read-only commit SHA, branch or tag. Omit for the campaign base. Use repository.history to expand short IDs.",
+)
+define(
+    "repository.refs",
+    "List branches and tags in the connected repository. Use the returned commit as revision.",
+    dict(offset=OFFSET),
+)
 define(
     "repository.list",
     "List readable files and directories at root or path. Follow next_offset for more.",
-    dict(path=NAME, offset=OFFSET, full=dict(type="boolean")),
+    dict(path=NAME, offset=OFFSET, full=dict(type="boolean"), revision=REVISION),
 )
 define(
     "repository.read",
-    "Read a text file by exact path. Offset and limit count characters.",
+    "Read a text file by exact path. Offset and limit count characters. Keep the returned revision on every page.",
     dict(
         path=NAME,
         offset=OFFSET,
         limit=dict(ID, maximum=5000),
         full=dict(type="boolean"),
+        revision=REVISION,
     ),
     ("path",),
 )
@@ -698,13 +708,14 @@ define(
         path=NAME,
         offset=OFFSET,
         full=dict(type="boolean"),
+        revision=REVISION,
     ),
     ("query",),
 )
 define(
     "repository.history",
-    "Browse recent first-parent commits of the pinned revision.",
-    dict(offset=OFFSET),
+    "Browse recent first-parent commits. Use a returned commit as revision to continue further back.",
+    dict(offset=OFFSET, revision=REVISION),
 )
 REPO_READS = frozenset(n for n in TOOLS if n.startswith("repository."))
 CHAT_READS = REPO_READS | frozenset(
