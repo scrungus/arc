@@ -1,10 +1,38 @@
 # 0018 — Token efficiency and research outcomes
 
-**Status** Proposed · four-pair baseline measured · **Date** 2026-12-26
+**Status** Deferred · integrated comparison complete · **Date** 2026-12-26
+
+## Decision after the integrated benchmark
+
+**Rethink the four runtime changes below together.** The integrated design regressed on raw token use and on cost relative to contemporary Codex. Leave the implementation on its experiment branch. Keep the benchmark, sanitised receipts and analysis. [0020](0020-model-facing-workflow.md) takes up the design question. The earlier plan below is historical. Both four-pair series have run. Do not repeat them as unfinished work.
+
+| B+C across four pairs | Original | Integrated |
+| --- | ---: | ---: |
+| ARC raw tokens | 2,262,273 | 2,661,766 |
+| ARC model steps, Mastermind + worker | 41 + 90 | 47 + 91 |
+| ARC uncached input | 255,217 | 196,996 |
+| ARC weighted credits | 98.90 | 92.34 |
+| Standalone raw tokens | 909,351 | 800,000 |
+| Standalone weighted credits | 34.04 | 25.82 |
+| ARC / standalone, raw | 2.49× | 3.33× |
+| ARC / standalone, weighted | 2.91× | 3.58× |
+
+ARC used 17.7% more raw tokens. C alone added 401,415 while B saved 1,922. ARC's absolute weighted estimate improved 6.6%, but standalone improved 24.2%. All primary submissions passed. The integrated run showed no consistent throughput advantage. See the [original results](https://github.com/scrungus-homelab/arc/blob/2d41bc3dca350d847e464ada51357488557365d9/runner/efficiency/RESULTS.md), [integrated results](https://github.com/scrungus-homelab/arc/blob/66d56ea14ba23f359aa3ec6dc994f59332717623/runner/efficiency/integrated/README.md) and [step receipts](https://github.com/scrungus-homelab/arc/blob/66d56ea14ba23f359aa3ec6dc994f59332717623/runner/efficiency/integrated/results.json). The tested branch incorporated main at `79f8bb3`. It did not ship on main.
+
+| Runtime change | Decision | Evidence and likely mechanism |
+| --- | --- | --- |
+| Persistent research checkpoints | Rethink | All four C trials resumed both roles. Worker opening input averaged 22,471 tokens against 16,117 previously. Carrying B history and adding another substantial packet reduced opening misses but increased the input processed on subsequent steps. |
+| Structured assignment settlement | Rethink | The controller accepted final assignments, yet each C planner still made a separate briefing write and at least one overlap check. Bundling the final output left much of the work in front of it. |
+| New MCP discovery mechanism | Rethink | The advertised catalogue shrank to 14 tools per role. All four C planners still used both `tools.search` and `tools.batch`. An extra discovery step can outweigh a shorter catalogue. |
+| Revised planner instructions | Rethink | The prompt dropped the bounded-task guidance to leave diagnosis and testing to the worker unless it would change the assignment. All four C planners inspected the repository, and workers received extensive local measurement requests. Some of that work overlapped with independent grading. |
+
+These are the leading explanations for the regression of the combined workflow. The design varied several factors together, used new seeds and included a 22-step C worker that uncovered a memory risk. It cannot establish four independent causal effects or price the value of each research step. Keep the accounting safeguards and test any smaller fixes independently before adopting them. The release gate remains advisory.
+
+## Original proposal and trial plan
 
 **Decision requested** Let the Mastermind investigate as deeply as the evidence requires within its existing permissions and budget. Move routine administration into the controller and preserve useful context across authorised assignments. Preserve independent grading and review.
 
-**Implementation order** The [four-pair baseline](#four-pair-baseline) is complete. Implement and integrate the full set of improvements below, using offline checks as you go. Then [repeat the same benchmark once](#final-benchmark) with the latest integrated ARC and the latest Codex stack. Skip historical reruns, a new pre-change baseline and live comparisons between individual changes.
+**Original implementation order, completed** Use the [four-pair baseline](#four-pair-baseline), integrate the improvements with offline checks and [repeat the benchmark once](#final-benchmark) on the integrated stack.
 
 ## Executive summary
 

@@ -10,7 +10,8 @@ Use this directory for design decisions that need review before implementation. 
 | 0011 | [Deterministic execution replay and counterfactual experiments](0011-deterministic-replay.md) | Proposed | Trial isolated replay and separately budgeted branches on a synthetic CPU workload. |
 | 0016 | [Persistent missions and evolving research goals](https://github.com/scrungus-homelab/arc/blob/proposals/0016-ongoing-research/proposals/0016-ongoing-research.md) | Proposed | Tracked on its own proposal branch. |
 | 0017 | [End-to-end campaign cleanup and verification](0017-end-to-end-cleanup.md) | Accepted | Consolidate verification for 0003, 0006, 0007, 0009 and 0014. |
-| 0018 | [Token efficiency and research outcomes](0018-token-efficiency.md) | Proposed | Integrate the efficiency improvements, then repeat the four-pair benchmark once on the latest ARC and Codex stack. The baseline is complete. |
+| 0018 | [Token efficiency and research outcomes](0018-token-efficiency.md) | Deferred | Both comparisons are complete. Retain the evidence and rethink the four runtime changes in 0020. |
+| 0020 | [What ARC should ask its models to do](0020-model-facing-workflow.md) | Proposed | Test a smaller research workflow that preserves judgement, removes routine model duties and keeps independent grading. |
 
 ## Awaiting verification under 0017
 
