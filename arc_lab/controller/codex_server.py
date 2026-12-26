@@ -75,7 +75,9 @@ class Server:
         self.refreshed = False
         self.access_hash = None
         self.thread = None
+        self.history = None
         self.previous = {}
+        self.steps = []
         self.seq = 0
         self.buffer = b""
         self.process = None
@@ -88,7 +90,7 @@ class Server:
         self.resources.close()
         self.access_hash = None
 
-    def start(self, args, *, cwd=None, values=None, **options):
+    def start(self, args, *, cwd=None, values=None, persistent=None, **options):
         # Keep client databases and logs outside the agent sandbox.
         home = self.resources.enter_context(
             tempfile.TemporaryDirectory(dir=session.PROFILE.parent / "turns")
@@ -100,7 +102,19 @@ class Server:
         self.managed = True
         self.connect(args, cwd=cwd or home, env=env)
         self._login()
-        self.start_thread(**options)
+        if persistent:
+            from .continuity import History
+
+            self.history = History(persistent, self.account, home, args)
+            parent = self.history.restore()
+            if parent:
+                self.resume(*parent, **options)
+                if self.model != self.history.parent["model"]:
+                    raise ValueError("changed model")
+            else:
+                self.start_thread(ephemeral=False, **options)
+        else:
+            self.start_thread(**options)
         if cwd is not None and self.cwd != str(cwd):
             raise ValueError("unexpected research working directory")
 
@@ -126,10 +140,10 @@ class Server:
         )
         self._send(dict(method="initialized"))
 
-    def start_thread(self, **options):
+    def start_thread(self, *, ephemeral=True, **options):
         result = self._rpc(
             "thread/start",
-            ephemeral=True,
+            ephemeral=ephemeral,
             approvalPolicy="never",
             **options,
         )
@@ -138,6 +152,26 @@ class Server:
         self.thread = result["thread"]["id"]
         if not self.thread:
             raise ValueError("missing Codex thread")
+
+    def resume(self, checkpoint, path, **options):
+        _charge({}, checkpoint["total"])
+        result = self._rpc(
+            "thread/resume",
+            threadId=checkpoint["thread"],
+            path=str(path),
+            approvalPolicy="never",
+            **options,
+        )
+        thread = result["thread"]
+        if (
+            thread["id"] != checkpoint["thread"]
+            or not thread.get("turns")
+            or thread["turns"][-1]["id"] != checkpoint["turn"]
+            or thread["turns"][-1]["status"] != "completed"
+        ):
+            raise ValueError("unverified history")
+        self.model, self.cwd, self.thread = result["model"], thread["cwd"], thread["id"]
+        self.previous = checkpoint["total"]
 
     def _login(self):
         grant = _grant()
@@ -226,6 +260,9 @@ class Server:
         turn = started["turn"]["id"]
         self.started = True
         total = None
+        actions = set()
+        observed = set()
+        self.steps = []
         text = ""
         if self.monitor:
             self.monitor(turn, "turn/started")
@@ -271,7 +308,41 @@ class Server:
             if method == "item/agentMessage/delta" and self.delta:
                 self.delta(params["delta"])
             if method == "thread/tokenUsage/updated":
-                total = params["tokenUsage"]["total"]
+                current = params["tokenUsage"]["total"]
+                prior = total or self.previous
+                if current != prior and (
+                    prior or current["inputTokens"] or current["outputTokens"]
+                ):
+                    delta = _charge(prior, current)
+                    self.steps.append(dict(usage=delta, actions=sorted(actions)))
+                    actions.clear()
+                    total = current
+            if method in ("item/started", "item/completed"):
+                item = params["item"]
+                key = item.get("id")
+                if key and key in observed:
+                    if method == "item/started":
+                        continue
+                elif item["type"] == "mcpToolCall":
+                    from .mcp.registry import TOOLS
+
+                    tool = item.get("tool")
+                    if tool == "tools.invoke" and isinstance(
+                        item.get("arguments"), dict
+                    ):
+                        tool = (item.get("arguments") or {}).get("name")
+                    actions.add(
+                        tool if isinstance(tool, str) and tool in TOOLS else "other"
+                    )
+                elif item["type"] in (
+                    "commandExecution",
+                    "fileChange",
+                    "webSearch",
+                    "contextCompaction",
+                ):
+                    actions.add(item["type"])
+                if key:
+                    observed.add(key)
             if method == "item/completed":
                 item = params["item"]
                 if item["type"] == "agentMessage":
@@ -326,10 +397,35 @@ def research(spec, values=None, hosts=None):
             server.start(
                 args,
                 cwd=session.WORK,
+                **(
+                    {"persistent": spec}
+                    if spec["packet"].get("history") and not values
+                    else {}
+                ),
                 **({"values": values} if values else {}),
                 **options,
             )
-            reply = server._reply(session.prompt(spec, values, hosts).decode())
+            from .turn_output import schema
+
+            response_role = spec["packet"].get("response_role")
+            if response_role and response_role != role:
+                raise ValueError("Mismatched final response role")
+            history = getattr(server, "history", None)
+            if history:
+                history.journal(server)
+            reply = server._reply(
+                session.prompt(
+                    spec, values, hosts, parent=history.parent if history else None
+                ).decode(),
+                schema=schema(role) if response_role else None,
+            )
+            ticket = None
+            if history:
+                # Optional history persistence must never swallow a terminal charge.
+                with contextlib.suppress(
+                    OSError, ValueError, TypeError, KeyError, IndexError
+                ):
+                    ticket = history.checkpoint(server, reply)
     except RenewalRequired:
         server.status = "expired_session"
     except TimeoutError:
@@ -347,7 +443,13 @@ def research(spec, values=None, hosts=None):
     else:
         events, code = terminal_events(reply, server.activity)
         events[0].update(
-            model=server.model, errors=server.errors, reconnects=server.reconnects
+            model=server.model,
+            errors=server.errors,
+            reconnects=server.reconnects,
+            turn_id=reply["turn"],
+            steps=server.steps,
+            checkpoint=ticket,
+            resumed=bool(history and history.parent),
         )
         return events, code
     # Keep bounded evidence after interruption without claiming a usage receipt.

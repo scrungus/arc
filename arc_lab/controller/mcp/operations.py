@@ -81,6 +81,27 @@ def research(db, t, name, a):
 
 def invoke(db, t, name, args):
     write = registry.check(registry.profile(t["role"], t.get("spec", {})), name, args)
+    if name == "tools.batch":
+        role = registry.profile(t["role"], t["spec"])
+        results = []
+        for index, call in enumerate(args["reads"]):
+            try:
+                tool, fields = registry.unpack(role, call)
+                require(
+                    tool.startswith(("research.", "knowledge.", "observations."))
+                    and not registry.TOOLS[tool][1]
+                )
+                value = invoke(db, t, tool, fields)
+                if "error" in value:
+                    entry = dict(status="failed", retry=index)
+                elif len(encode(value)) > 3500:
+                    entry = dict(status="omitted", retry=index)
+                else:
+                    entry = dict(status="ok", value=value)
+            except (ValueError, KeyError, TypeError, RecursionError):
+                entry = dict(status="failed", retry=index)
+            results.append(entry)
+        return dict(results=results)
     if name == "tools.search":
         return environments.discover(
             db, t["campaign"], registry.profile(t["role"], t["spec"]), args

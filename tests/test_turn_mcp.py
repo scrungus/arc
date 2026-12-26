@@ -48,13 +48,32 @@ class Bridge(unittest.TestCase):
                 json.loads(line)["result"] for line in output.getvalue().splitlines()
             ]
             self.assertEqual(len(replies), 5)
-            self.assertEqual(replies[1]["tools"], registry.catalog(role))
+            self.assertEqual(replies[1]["tools"], registry.advertised(role))
             self.assertEqual(call.call_count, 3)
             self.assertTrue(all("outputSchema" in tool for tool in replies[1]["tools"]))
             self.assertEqual(
                 replies[4]["structuredContent"]["artifact"]["verdict"], "passed"
             )
             self.assertIn("passed", replies[4]["content"][0]["text"])
+
+    def test_compact_bridge(self):
+        for role in registry.RESEARCH:
+            self.assertLess(
+                len(json.dumps(registry.advertised(role))),
+                len(json.dumps(registry.catalog(role))),
+            )
+        call = Mock(return_value={"agents": []})
+        for name, error in (
+            ("agents.list", False),
+            ("goals.review", True),
+            ("tools.invoke", True),
+        ):
+            msg = request("tools.invoke")
+            msg["params"]["arguments"] = dict(name=name, arguments="{}")
+            self.assertEqual(
+                stdio.respond(msg, "worker", call)["result"]["isError"], error
+            )
+        call.assert_called_once_with(dict(name="agents.list", arguments={}))
 
     def test_review_options(self):
         args = dict(

@@ -40,6 +40,8 @@ def output_schema(name, write):
             text="string",
             line="integer",
         )
+    elif name == "tools.batch":
+        fields = dict(results="array")
     elif name == "tools.search":
         fields = dict(capabilities="array", next_offset=["integer", "null"])
     elif name.startswith("environment."):
@@ -284,6 +286,18 @@ for kind in (
     )
 REQUIREMENTS = dict(type="array", items=dict(NAME, maxLength=129), maxItems=8)
 BUILD = dict(NAME, maxLength=36)
+CALL = dict(
+    type="object",
+    properties=dict(name=NAME, arguments=TEXT),
+    required=["name", "arguments"],
+    additionalProperties=False,
+)
+define(
+    "tools.batch",
+    "Read up to six independent research or knowledge queries. Encode each arguments object as JSON. Results in order. Retry omitted entries individually.",
+    dict(reads=dict(type="array", items=CALL, minItems=1, maxItems=6)),
+    ["reads"],
+)
 define(
     "tools.search",
     "Discover available tools, restrictions and next actions. Select an exact tool name for its input schema.",
@@ -824,7 +838,10 @@ def validate(schema, value):
                 continue
         raise ValueError("invalid alternative")
     kind = schema["type"]
-    if kind == "object":
+    if kind == "null":
+        if value is not None:
+            raise ValueError("expected null")
+    elif kind == "object":
         fields = schema["properties"]
         if (
             type(value) is not dict
@@ -895,8 +912,47 @@ def check(role, name, args):
     return write
 
 
+COMMON = {
+    "tools.search",
+    "tools.batch",
+    "research.search",
+    "research.get_node",
+    "research.get_evidence",
+    "knowledge.search",
+    "knowledge.read",
+    "investigations.check_overlap",
+    "goals.review",
+    "research.record_finding",
+    "measurements.propose",
+    "repository.read",
+    "repository.search",
+    "repository.list",
+}
+
+
+def advertised(role):
+    tools = catalog(role)
+    if role not in RESEARCH:
+        return tools
+    return [t for t in tools if t["name"] in COMMON] + [
+        dict(
+            name="tools.invoke",
+            description="Run an authorised ARC tool by exact name. Use tools.search for its schema. Supply arguments as a JSON object encoded as a string.",
+            inputSchema=CALL,
+            outputSchema=dict(type="object", properties={}, additionalProperties=True),
+        )
+    ]
+
+
+def unpack(role, call):
+    validate(CALL, call)
+    name, args = call["name"], json.loads(call["arguments"])
+    check(role, name, args)
+    return name, args
+
+
 def launcher(role):
-    names = [item["name"] for item in catalog(role)]
+    names = [item["name"] for item in advertised(role)]
     settings = [
         "command=" + json.dumps(sys.executable),
         (

@@ -22,13 +22,16 @@ def respond(message, role, call):
     elif method == "ping":
         result = {}
     elif method == "tools/list":
-        result = dict(tools=registry.catalog(role))
+        result = dict(tools=registry.advertised(role))
     elif method == "tools/call":
         try:
             name = params["name"]
             args = params.get("arguments", {})
-            registry.check(role, name, args)
-        except (ValueError, TypeError, KeyError):
+            if name == "tools.invoke" and role in registry.RESEARCH:
+                name, args = registry.unpack(role, args)
+            else:
+                registry.check(role, name, args)
+        except (ValueError, TypeError, KeyError, RecursionError):
             value = {"error": "invalid or unavailable tool"}
         else:
             try:

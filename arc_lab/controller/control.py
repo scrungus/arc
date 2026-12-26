@@ -634,6 +634,27 @@ class Coordinator:
                         )
                     continue
                 if lane == "mastermind":
+                    previous = self.db.execute(
+                        "SELECT seen,approval FROM arc_cursor WHERE campaign=%s",
+                        (row["name"],),
+                    ).fetchone()
+                    notice = (
+                        scheduling.signals(
+                            self.db,
+                            row,
+                            previous["seen"],
+                            not active(self.db, row["name"]),
+                        )
+                        if previous
+                        else None
+                    )
+                    trigger = dict(
+                        reason="approval"
+                        if not previous or previous["approval"] != row["approved"]
+                        else "review"
+                    )
+                    if notice:
+                        trigger.update(reason=notice["kind"], source=notice["id"])
                     graph.wake(self.db, row)
                     self.db.execute(
                         "UPDATE arc_cursor SET prefer_worker=true WHERE campaign=%s",
@@ -675,6 +696,13 @@ class Coordinator:
                 spec["intent_epoch"] = row["intent_epoch"]
                 spec["coordination"] = "mcp-v1"
                 spec["director_version"] = 7
+                watermark = self.db.execute(
+                    "SELECT seen FROM arc_cursor WHERE campaign=%s", (row["name"],)
+                ).fetchone()
+                spec["wake"] = dict(
+                    trigger if not target else dict(reason="assignment", source=target),
+                    through=watermark["seen"] if watermark else 0,
+                )
             elif row["config"]["model"] == "native-sandbox":
                 agent = getattr(self.backend, "agent", None)
                 if agent is None:

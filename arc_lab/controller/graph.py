@@ -70,6 +70,7 @@ def add(
     kind = item["kind"]
     if not re.fullmatch("[a-z][a-z_]{0,47}", kind) or kind in (
         "briefing",
+        "disposition",
         "knowledge_ref",
         "knowledge_source",
         "evaluation",
@@ -605,6 +606,12 @@ def context(db, campaign, focus=None):
         e for e in page["edges"] if e["source"] in visible and e["target"] in visible
     ]
     for row in page["nodes"]:
+        if len(row["body"]) > 1200 or row["kind"] in ("evaluation", "diagnostic"):
+            row["more"] = (
+                "research.get_evidence"
+                if row["kind"] == "evaluation"
+                else "research.get_node"
+            )
         row["body"] = (
             "" if row["kind"] in ("evaluation", "diagnostic") else row["body"][:1200]
         )
@@ -614,6 +621,10 @@ def context(db, campaign, focus=None):
             if k
             in (
                 "lineage",
+                "stale",
+                "base",
+                "items",
+                "conflicts",
                 "verdict",
                 "head",
                 "file_count",

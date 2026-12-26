@@ -179,6 +179,9 @@ def profile(mode, channel, key):
         if mode == "probe":
             check(not marker.exists())
             return status == "session_detected"
+        from .continuity import purge
+
+        purge(root, revoke=True)
         # Never repeat a mutating operation in a replacement Pod.
         (root / ("device-" + key)).touch(mode=0o600, exist_ok=False)
         session.sync_directory(root)

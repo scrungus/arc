@@ -199,7 +199,22 @@ def poll(leader, runtime, request, body, resources=None, *, recovered=None, obse
                     if role != "grade":
                         from . import incidents, live, scheduling
 
-                        if not scheduling.refit(db, owner, op):
+                        stale = False
+                        spec = owner["spec"]
+                        if (
+                            role == "worker"
+                            and spec.get("planner")
+                            and spec.get("plan")
+                        ):
+                            from . import agenda
+
+                            origin = scheduling.parent(db, owner, spec["plan"]["id"])
+                            stale = (
+                                not origin
+                                or str(origin["operation"]) != spec["planner"]
+                                or not agenda.current(db, owner["name"], spec)
+                            )
+                        if stale or not scheduling.refit(db, owner, op):
                             work = dict(operation=op, campaign=owner["name"], spec=owner["spec"])
                             ws.require(incidents.cancel_unsubmitted(db, work, role, withdraw=True))
                             live.defer_unissued(db, work, owner)

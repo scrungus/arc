@@ -152,8 +152,18 @@ def parent(db, c, investigation):
           AND w.spec->>'revision'=%s AND w.spec#>>'{snapshot,base}'=u.research
           AND w.spec#>>'{snapshot,main}'=u.observed
           AND w.state NOT IN ('failed','unknown')
+          AND (NOT EXISTS (
+            SELECT FROM arc_node d WHERE d.operation=proposed.operation
+            AND proposed.author='mastermind' AND d.kind='disposition' AND d.metadata->>'role'='mastermind')
+            OR (w.spec->>'intent_epoch'=%s AND EXISTS (
+              SELECT FROM arc_node d JOIN arc_edge e ON e.source=d.id
+              WHERE d.operation=w.operation AND d.kind='decision' AND d.author='mastermind'
+                AND e.target=proposed.id AND e.relation IN ('authorizes','reuses')
+                AND NOT EXISTS (SELECT FROM arc_node intervention
+                  WHERE intervention.campaign=w.campaign AND intervention.author='operator'
+                    AND intervention.id>d.id))))
         ORDER BY (w.operation=proposed.operation) DESC NULLS LAST,w.created DESC LIMIT 1""",
-        (investigation, c["name"], str(c["approved"])),
+        (investigation, c["name"], str(c["approved"]), str(c["intent_epoch"])),
     ).fetchone()
 
 
@@ -161,7 +171,7 @@ def signals(db, c, seen, idle):
     # Ordinary tool writes never buy a turn. A group waits for its last
     # member, including evaluation. Idle fallback consumes suppressed reports.
     return db.execute(
-        """SELECT n.id,n.author FROM arc_node n
+        """SELECT n.id,n.author,n.kind FROM arc_node n
        LEFT JOIN arc_work w ON w.operation=n.operation
        WHERE n.campaign=%s AND n.id>%s AND n.author NOT IN ('mastermind','import') AND (
          (n.author='operator' AND NOT n.metadata ? 'challenge')
@@ -233,7 +243,7 @@ def choose(db, c, p):
         return
     origin = parent(db, c, queue[0]["id"])
     if not origin:
-        if not active:
+        if not active and not (agenda and agenda["review_operation"]):
             return ("mastermind", None, None, budget)
         return
     task = queue[0]

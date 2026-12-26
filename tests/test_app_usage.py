@@ -19,7 +19,9 @@ class ResponsesFixture(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
-        self.rfile.read(int(self.headers["Content-Length"]))
+        request = self.rfile.read(int(self.headers["Content-Length"]))
+        if getattr(self.server, "inspect_schema", False):
+            self.server.format = json.loads(request)["text"]["format"]
         if getattr(self.server, "interrupt_once", False):
             self.server.interrupt_once = False
             body = b'data: {"type":"response.created","response":{"id":"partial"}}\n\n'
@@ -33,7 +35,9 @@ class ResponsesFixture(BaseHTTPRequestHandler):
             id="msg",
             type="message",
             role="assistant",
-            content=[dict(type="output_text", text="ok")],
+            content=[
+                dict(type="output_text", text=getattr(self.server, "answer", "ok"))
+            ],
         )
         usage = dict(
             input_tokens=37,
@@ -145,3 +149,121 @@ class AppUsage(unittest.TestCase):
                 ),
             )
             self.assertEqual(client.previous["inputTokens"], 74)
+
+    def test_persisted_restart(self):
+        from pathlib import Path
+        from arc_lab.controller import turn_output
+
+        for role in ("mastermind", "worker"):
+            with self.subTest(role=role), Server() as client:
+                client.deadline = time.monotonic() + 35
+                client.connect(self.args + ["app-server"], cwd=self.home, env=self.env)
+                client.start_thread(ephemeral=False)
+                first = client._reply("B", schema=turn_output.schema(role))
+                cp = dict(
+                    total=client.previous, thread=client.thread, turn=first["turn"]
+                )
+                path = next(
+                    Path(self.home).glob(
+                        "sessions/**/rollout-*" + client.thread + ".jsonl"
+                    )
+                )
+                for _ in range(50):
+                    if "task_complete" in path.read_text():
+                        break
+                    time.sleep(0.03)
+                history = path.read_bytes()
+                from unittest.mock import patch
+                from arc_lab.controller import continuity, session
+
+                with patch.object(session, "PROFILE", Path(self.home) / "private"):
+                    (Path(self.home) / "turns").mkdir(exist_ok=True)
+                    spec = dict(
+                        operation=role,
+                        role=role,
+                        packet=dict(history=dict(scope="test")),
+                    )
+                    # A new job has its own profile. Retain only this rollout.
+                    for old in Path(self.home).glob("sessions/**/rollout-*.jsonl"):
+                        if old != path:
+                            old.unlink()
+                    store = continuity.History(spec, "synthetic", self.home, [])
+                    self.assertTrue(store.checkpoint(client, first))
+            with Server() as child, tempfile.TemporaryDirectory() as home:
+                new = Path(home) / path.relative_to(self.home)
+                new.parent.mkdir(parents=True)
+                new.write_bytes(history)
+                child.deadline = time.monotonic() + 35
+                child.connect(
+                    self.args + ["app-server"],
+                    cwd=self.home,
+                    env=dict(self.env, CODEX_HOME=home),
+                )
+                child.resume(cp, new)
+                second = child._reply("C", schema=turn_output.schema(role))
+                self.assertEqual(second["usage"], first["usage"])
+                self.assertEqual(child.previous["inputTokens"], 74)
+                self.assertEqual(child.steps, [dict(usage=second["usage"], actions=[])])
+
+    def test_isolated_fork_counters(self):
+        # Protocol probe only. No credentials, leases, tools or real campaign.
+        with Server() as client:
+            client.deadline = time.monotonic() + 60
+            client.connect(self.args + ["app-server"], cwd=self.home, env=self.env)
+            client.start_thread(ephemeral=False)
+            client._reply("Plan")
+            client._reply("B")
+            thread, baseline = client.thread, client.previous
+            for ephemeral, prediction in ((True, False), (False, False), (True, True)):
+                with self.subTest(ephemeral=ephemeral, prediction=prediction):
+                    response = client._rpc(
+                        "thread/fork",
+                        threadId=thread,
+                        ephemeral=ephemeral,
+                        excludeTurns=True,
+                        experimentalPredictionMode=prediction,
+                    )
+                    client.thread = response["thread"]["id"]
+                    self.assertNotEqual(client.thread, thread)
+                    client.previous = baseline
+                    reply = client._reply("alternative")
+                    self.assertEqual(reply["usage"]["input_tokens"], 37)
+                    self.assertEqual(client.previous["inputTokens"], 111)
+            client.thread, client.previous = thread, baseline
+            self.assertEqual(client._reply("C")["usage"]["input_tokens"], 37)
+
+    def test_final_schema_reaches_responses(self):
+        from arc_lab.controller import turn_output
+
+        self.server.inspect_schema = True
+        for role, payload in [
+            (
+                "mastermind",
+                dict(
+                    decision="assess", report="No new work", sources=[], assignments=[]
+                ),
+            ),
+            (
+                "worker",
+                dict(
+                    report="Observed",
+                    method="local",
+                    checks="passed",
+                    limitations="single run",
+                    sources=[],
+                    finding=None,
+                ),
+            ),
+        ]:
+            with self.subTest(role=role), Server() as client:
+                self.server.answer = json.dumps(payload)
+                client.deadline = time.monotonic() + 30
+                client.connect(self.args + ["app-server"], cwd=self.home, env=self.env)
+                client.start_thread()
+                schema = turn_output.schema(role)
+                reply = client._reply("Report", schema=schema)
+                self.assertEqual(self.server.format["schema"], schema)
+                record = dict(state=reply["state"], value=dict(report=reply["text"]))
+                turn_output.extract(record, role)
+                self.assertEqual(record["submission"], payload)
+                self.assertEqual(len(client.steps), 1)
