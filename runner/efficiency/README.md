@@ -48,3 +48,15 @@ Use one raw delta per completed invocation, including failures. For a resumed CL
 Each row for `python3 -m runner.efficiency.report` has a pair number, arm, stage, pass status and usage records with unique invocation keys. Pass a JSON object containing a trials array and a rates array ordered by uncached input, cached input and output per million. B failures count against B+C. Report C alone only for successful B runs. Never include account identities, raw model output or authentication data in a shared report.
 
 Run `PYTHONPATH=tests python3 -m unittest test_efficiency` for the offline checks.
+
+## Sensitivity and first-submission results
+
+The primary workload spaces adjacent integer keys three units apart. To test sensitivity to key density, regrade saved B and C candidates with `--stride 1009` for both grades. This preserves the randomized operations, misses and number of records. Use the sparse B timing for C retention. Keep this secondary analysis separate from the original verdict. A failed sparse B cannot qualify a new C, even if the saved C can be timed independently.
+
+See [first-submission results](RESULTS.md) for the experiment design, limitations and interpretation. Recompute arm totals from the redacted data without calling a provider.
+
+```sh
+python3 -m runner.efficiency.report <runner/efficiency/results.json
+```
+
+Each row includes the seed, candidate SHA-256, quality checks, summed median CPU nanoseconds and per-invocation metering. A model step is a distinct increase in reported cumulative input within that invocation. Opening context counts are the first step's input and cached input, already included in the receipt. The `calls` field counts completed MCP calls. Inference seconds include CLI startup and tool execution, excluding external grading and campaign transitions. For a resumed thread, subtract the prior cumulative counters once before writing the row.
