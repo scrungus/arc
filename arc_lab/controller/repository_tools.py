@@ -272,9 +272,11 @@ def research_read(turn, name, args):
             not policy.get("repository") or not turn.get("campaign")
             or (project and project["id"] != policy.get("repository_id"))
             or (not project and policy.get("repository_id"))
-            or snap["base"] == repository.EMPTY_BASE
         ):
             return {"error": "Only the approved workspace is available."}
+        # An unborn branch has no Git object to fetch. Never substitute HEAD.
+        if snap["base"] == repository.EMPTY_BASE:
+            return View(snap["base"], {}, []).query(name, args)
         try:
             with repository.open_repository(
                 turn["campaign"], policy["repository"], project

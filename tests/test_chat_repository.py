@@ -6,6 +6,30 @@ from arc_lab.controller.repository import Repository
 
 
 class Context(unittest.TestCase):
+    def test_empty_pin_is_a_readable_empty_tree(self):
+        from arc_lab.controller import live
+
+        pin = context.repository.EMPTY_BASE
+        turn = dict(campaign="demo", github_project=dict(id=1),
+                    spec=dict(snapshot=dict(base=pin, files={}),
+                              live=dict(repository="org/demo", repository_id=1)))
+        spec = dict(operation="demo", context={}, snapshot=dict(base=pin, files={}, checked=[]),
+                    live=dict(paths=["**"], objective="test", model="demo", reserve=10, effort="low"))
+        prompt = live.packet(spec, "mastermind")["packet"]["instruction"]
+        self.assertIn("no committed files", prompt)
+        self.assertNotIn("full=true", prompt)
+        read = context.tools.research_read
+        with patch.object(context.repository, "open_repository") as opened:
+            for tool in ("repository.list", "repository.search"):
+                result = read(turn, tool, dict(full=True, query="total"))
+                self.assertEqual(result["entries"], [])
+                self.assertEqual(result["revision"], pin)
+            missing = read(turn, "repository.read", dict(full=True, path="result.json"))
+            self.assertIn("No readable file", missing["error"])
+            turn["github_project"]["id"] = 2
+            self.assertIn("error", read(turn, "repository.list", dict(full=True)))
+            opened.assert_not_called()
+
     def test_agent_picks_file_in_large_tree(self):
         revision = "a" * 40
         big = "b" * 40

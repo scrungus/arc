@@ -848,5 +848,12 @@ def context(db, c, spec, focus=None):
         from . import briefing
 
         page["awaiting_assessment"] = briefing.pending(db, c)
+    # A bounded relevance search can return no matches even on a populated campaign.
+    sources = db.execute(
+        """SELECT EXISTS (SELECT FROM arc_claim WHERE campaign=%s) AS has_claims,
+                  EXISTS (SELECT FROM arc_observation WHERE campaign=%s) AS has_observations""",
+        (c, c),
+    ).fetchone()
+    page.update(sources)
     page["knowledge"] = selected
     return page

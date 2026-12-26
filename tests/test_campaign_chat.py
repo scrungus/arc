@@ -952,6 +952,27 @@ class Ledger(unittest.TestCase):
             ).fetchone()
         )
 
+    def test_chat_sees_configured_file_checks_only(self):
+        self.change("pause", revision=2)
+        self.chat.command(self.db, self.send)
+        t = self.db.execute("SELECT * FROM arc_chat").fetchone()
+        m = self.db.execute("SELECT * FROM arc_message").fetchone()
+        rule = dict(path="result.json", test="json-equals", value='{"total":42}')
+        for value in (rule["value"], "password=redacted"):
+            config = dict(checks=[dict(rule, value=value)], other="unrelated-config")
+            self.db.execute("UPDATE arc_campaign SET config=%s", (json.dumps(config),))
+            view = chat_context.tools.View("", {}, [])
+            with patch.object(chat_context, "inspect", return_value=("", view)):
+                prompt, _ = chat_context.build(self.db, t, m)
+            self.assertNotIn("unrelated-config", prompt)
+            self.assertNotIn("password=redacted", prompt)
+            campaign = json.loads(prompt.split("\n")[-1])["campaign"]
+            self.assertIsNone(campaign["latest_acceptance_node"])
+            self.assertIn("approved_revision", campaign)
+            self.assertEqual(campaign["evaluator_checks"], 1)
+            if value == rule["value"]:
+                self.assertEqual(campaign["grading_checks"], [rule])
+
     def test_read_only_grant_expires(self):
         from arc_lab.controller.mcp import api, registry
         from arc_lab.controller.storage import digest

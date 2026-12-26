@@ -6,9 +6,11 @@ description: "See what counts toward your budget and what to check when a campai
 
 Your token budget covers the whole campaign. If you spend tokens planning in chat, agents have fewer tokens left for experiments.
 
+ARC counts input and output tokens reported by Codex. Input includes cached tokens, counted once at full weight. A turn can involve several model calls as an agent uses tools. Each call can include previous messages, tool definitions and results, so even an empty repository can use a substantial budget. The token count is a measure of usage, not a monetary charge.
+
 ## How much can I spend?
 
-ARC starts with the lower of your budget and any approved spending ceiling. It subtracts tokens already spent, amounts held for chat and tokens reserved for research. ARC checks again before starting work. Actual usage can exceed an estimate.
+ARC starts with the lower of your budget and any approved spending ceiling. It subtracts tokens already spent, amounts held for chat and tokens reserved for research. ARC checks again before starting work. A reservation is an estimate. Work already running can finish above the budget. ARC records the full usage and stops admitting new work when the available balance runs out.
 
 For example, suppose you set a budget of 10,000 tokens and have a ceiling of 8,000. If you've spent 2,000 and another 1,000 are reserved, you have 5,000 available. Raising the budget alone won't change that ceiling.
 

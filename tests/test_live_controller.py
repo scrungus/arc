@@ -430,6 +430,16 @@ class Research(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reasoning level"):
             live.policy(self.db.execute("SELECT * FROM arc_campaign").fetchone())
 
+    def test_planner_gets_capacity_and_empty_source_flags(self):
+        self.runtime.pending = True
+        for _ in range(3):
+            self.leader.tick()
+        context = self.work()["spec"]["context"]
+        self.assertEqual(context["capacity"]["budget"], 6)
+        self.assertEqual(context["capacity"]["inference"]["occupied"], 1)
+        self.assertFalse(context["has_claims"])
+        self.assertFalse(context["has_observations"])
+
     def test_restart(self):
         self.runtime.pending = True
         for _ in range(3):
