@@ -60,3 +60,17 @@ python3 -m runner.efficiency.report <runner/efficiency/results.json
 ```
 
 Each row includes the seed, candidate SHA-256, quality checks, summed median CPU nanoseconds and per-invocation metering. A model step is a distinct increase in reported cumulative input within that invocation. Opening context counts are the first step's input and cached input, already included in the receipt. The `calls` field counts completed MCP calls. Inference seconds include CLI startup and tool execution, excluding external grading and campaign transitions. For a resumed thread, subtract the prior cumulative counters once before writing the row.
+
+## Compare the integrated series
+
+See the [implementation and offline checks](IMPLEMENTATION.md) before a live run. Keep historical results immutable. The following command reads a new local file and performs no inference.
+
+```sh
+python3 -m runner.efficiency.comparison < "$work/current.json"
+```
+
+Use the historical row layout with current rates, plus separate `setup` and `unpaired` arrays of invocation receipts. Use an empty array when a category has no spend. Keep seeds and grade digests private during execution. Use `comparison.admission` with all prior receipts from the series, its authorised starting allowance, the proposed reservation and positive headroom before issuing more work. An unresolved invocation requires reconciliation.
+
+For ARC, `comparison.invocation` projects a trusted receipt and the matching controller disposition into a sanitised usage row. Supply a unique pseudonymous key. Keep the full ledger and raw traces outside the report. Include each model step's usage delta and action names. Verify the classification sample against observable actions privately. A reviewed step can carry `reviewed` equal to `administration`, `evidence`, `judgement` or `mixed`. A capacity call alone does not prove the information was redundant. Without enough evidence the step stays mixed. A committed decision counts once regardless of bundle size.
+
+The report compares both periods at the original rates and shows the new series at current rates separately. It separates unpaired spend, including unfinished B sequences, and leaves ratios undefined where no verified result exists. For the common denominator use the independently graded outcome. Report attributable weekly use only when uncontaminated observations with a common reset exist.

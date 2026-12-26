@@ -137,3 +137,92 @@ class Efficiency(unittest.TestCase):
         self.assertEqual(metrics.weekly_change(a, b), 1)
         for unknown in (None, a, dict(b, reset=300), dict(b, sampled=205)):
             self.assertIsNone(metrics.weekly_change(a, unknown))
+
+
+class Comparison(unittest.TestCase):
+    def test_reproduce(self):
+        import json
+        from runner.efficiency import comparison
+
+        data = json.loads(
+            Path(comparison.__file__).with_name("results.json").read_text()
+        )
+        data.update(setup=[], unpaired=[])
+        result = comparison.compare(data)
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["total"], 4429700)
+        self.assertEqual(
+            result["fractional_change"]["arc/B+C"]["tokens_per_success"], 0
+        )
+        self.assertEqual(
+            result["historical"]["groups"]["arc/B+C"]["opening_misses"], 198676
+        )
+        cut = [
+            r
+            for r in data["trials"]
+            if (r["pair"], r["stage"], r["arm"]) != (10, "C", "arc")
+        ]
+        partial = comparison.compare(dict(data, trials=cut))
+        self.assertFalse(partial["complete"])
+        self.assertGreater(partial["costs"]["unpaired"], 0)
+        self.assertEqual(partial["current"]["groups"]["arc/B+C"]["attempts"], 3)
+        self.assertEqual(partial["current"]["groups"]["cli/B+C"]["attempts"], 3)
+        data["trials"][0]["seed"] += 1
+        with self.assertRaises(ValueError):
+            comparison.compare(data)
+
+    def test_step_reconciliation(self):
+        from runner.efficiency import comparison
+
+        usage = dict(
+            input_tokens=100,
+            cached_input_tokens=50,
+            output_tokens=10,
+            reasoning_output_tokens=5,
+        )
+        step = dict(actions=["campaign.capacity"], usage=usage)
+        turn = dict(usage, key="a", steps=[step], state="finished")
+        self.assertTrue(comparison.admission([turn, turn], 132, 20, 2))
+        self.assertFalse(comparison.admission([turn], 131, 20, 2))
+        rates = (200, 10, 1000)
+        self.assertIsNone(comparison.breakdown([turn], rates)["admin_per_decision"])
+        self.assertEqual(comparison.breakdown([turn], rates)["mixed_share"], 1)
+        turn["decision"] = "d"
+        step["reviewed"] = "administration"
+        self.assertEqual(
+            comparison.breakdown([turn, turn], rates)["admin_per_decision"]["tokens"],
+            110,
+        )
+        with self.assertRaises(ValueError):
+            comparison.breakdown([dict(turn, input_tokens=99)], rates)
+
+    def test_telemetry_export(self):
+        from runner.efficiency import comparison
+        from arc_lab.controller.continuity import fingerprint
+
+        usage = dict(
+            input_tokens=110,
+            cached_input_tokens=60,
+            output_tokens=10,
+            reasoning_output_tokens=3,
+        )
+        submission = dict(report="private", assignments=[])
+        receipt = dict(
+            usage,
+            state="finished",
+            role="mastermind",
+            wall_ms=550,
+            telemetry=dict(steps=[dict(usage=usage, actions=[], text="private")]),
+            submission=submission,
+            log=["private"],
+        )
+        disposition = dict(
+            role="mastermind", status="committed", digest=fingerprint(submission)
+        )
+        result = comparison.invocation("trial", receipt, disposition)
+        self.assertNotIn("private", str(result))
+        self.assertEqual(result["decision"], "trial")
+        self.assertNotIn(
+            "decision",
+            comparison.invocation("trial", receipt, dict(disposition, status="held")),
+        )
