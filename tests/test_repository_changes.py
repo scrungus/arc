@@ -56,6 +56,121 @@ class RepositoryChanges(unittest.TestCase):
             root, str(self.remote), dict(PATH=os.environ["PATH"], HOME=root)
         )
 
+    def test_historical_read_does_not_move_campaign_or_expose_other_files(self):
+        from contextlib import nullcontext
+        from unittest.mock import patch
+
+        from arc_lab.controller import repository_tools as tools
+        from arc_lab.controller.mcp import registry
+
+        self.git("config", "uploadpack.allowFilter", "true")
+        self.git(
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@example.invalid",
+            "tag",
+            "-a",
+            "before",
+            "-m",
+            "pinned",
+        )
+        (self.remote / "lookup.txt").write_text("new answer")
+        self.git("add", ".")
+        self.git(
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@example.invalid",
+            "commit",
+            "-qm",
+            "advance",
+        )
+        current = self.git("rev-parse", "HEAD")
+        repo = self.open_repo()
+        tools.pin_tree(repo, current, 20)
+        view = tools.View(
+            current,
+            tools.inventory(repo, current),
+            tools.history(repo, current, 20),
+            repo,
+        )
+        args = dict(path="lookup.txt", revision=self.base[:7])
+        for role in ("chat", "chat_knowledge", "mastermind", "worker", "analist"):
+            self.assertFalse(registry.check(role, "repository.read", args))
+            self.assertFalse(registry.check(role, "repository.refs", {}))
+        refs = view.query("repository.refs", {})["entries"]
+        self.assertIn(dict(ref="refs/tags/before", commit=self.base), refs)
+        with tools.grant("op", view):
+            for revision in (
+                self.base,
+                self.base[:7],
+                "arc/research",
+                "refs/tags/before",
+            ):
+                old = tools.chat_read(
+                    "op",
+                    current,
+                    "repository.read",
+                    dict(args, revision=revision, limit=3),
+                )
+                self.assertEqual((old["text"], old["revision"]), ("lin", self.base))
+                rest = view.query(
+                    "repository.read",
+                    dict(args, revision=old["revision"], offset=old["next_offset"]),
+                )
+                self.assertEqual(rest["text"], "ear\n")
+            self.assertEqual(
+                view.query("repository.read", dict(path="lookup.txt"))["text"],
+                "new answer",
+            )
+            self.assertIn(
+                "error", tools.chat_read("op", self.base, "repository.read", args)
+            )
+            for invalid in (
+                "HEAD~1",
+                "--upload-pack=x",
+                "refs/heads/main:lookup.txt",
+                "../x",
+            ):
+                self.assertIn(
+                    "error", view.query("repository.read", dict(args, revision=invalid))
+                )
+            self.assertIn(
+                "error", view.query("repository.read", dict(args, path="link"))
+            )
+            self.assertIn(
+                "lookup.txt",
+                view.query("repository.list", dict(revision="before"))["entries"],
+            )
+            self.assertIn(
+                "lookup.txt",
+                view.query(
+                    "repository.search", dict(revision="before", query="lookup")
+                )["entries"],
+            )
+        self.assertIn("error", tools.chat_read("op", current, "repository.read", args))
+        turn = dict(
+            campaign="demo",
+            spec=dict(
+                live=dict(repository="demo/test"),
+                snapshot=dict(
+                    base=current,
+                    files={"lookup.txt": "new answer"},
+                    commits=view.commits,
+                ),
+            ),
+        )
+        with patch.object(
+            tools.repository,
+            "open_repository",
+            return_value=nullcontext(self.open_repo()),
+        ):
+            page = tools.research_read(turn, "repository.read", args)
+        self.assertEqual(page["revision"], self.base)
+        self.assertEqual(page["text"], "linear\n")
+        self.assertEqual(self.git("rev-parse", "HEAD"), current)
+
     def test_development_context_is_pinned_and_not_editable(self):
         from arc_lab.controller import repository_tools, live
 
